@@ -153,6 +153,7 @@
     // ---- words
     const textRoot = el('div', 'eo-textroot', root);
     textRoot.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+    textRoot.setAttribute('aria-hidden', 'true');
     const text = DHS.essayText
       ? DHS.essayText.create(textRoot, TL, essay, { reduced, host })
       : plainText(textRoot, TL, essay);
@@ -216,7 +217,7 @@
       `<small>Press ? for keys</small>`;
     if (manual) {
       start.hidden = true;
-      root.classList.add('eo-on');
+      root.classList.add('eo-on', 'eo-idle'); // stills: no controls until the mouse moves
     }
 
     // ---- state
@@ -502,6 +503,7 @@
       }
       if (!fromHash()) jump(0);
       setPlaying(true);
+      if (!note.hidden) G.setTimeout(() => (note.hidden = true), 8000); // said once; then out of the words' way
       fullscreen();
       wake();
     };
@@ -545,8 +547,10 @@
         E.seek(scene, 1e9, 'shown');
         const s = S();
         const t0 = G.performance.now();
-        for (let f = 0; f < n; f++) host.render(Object.assign({}, s, { t: s.t + f / 60 }), true);
-        host.finish();
+        for (let f = 0; f < n; f++) {
+          host.render(Object.assign({}, s, { sceneT: s.sceneT + f / 60, t: s.t + f / 60 }));
+          host.finish(); // wait for the GPU each frame (reads one pixel: finish alone may not wait)
+        }
         return (G.performance.now() - t0) / n;
       },
       // the 3-flashes-a-second rule (WCAG 2.3.1) for the transition into `scene`: the picture is stepped at 60 fps
@@ -581,6 +585,7 @@
         };
       },
       textBoxes: () => text.boxes(),
+      contrast: () => (text.contrast ? text.contrast() : []),
       hideGlyphs: (on) => {
         text.hideGlyphs(on);
       },

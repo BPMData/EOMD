@@ -28,10 +28,10 @@ const ESSAY = {
     },
     {
       id: 'tally', chapter: 'Part one', scene: 'tally',
-      data: { count: 640, cols: 40, grow: 1, note: 'Made-up placeholder count: one dot is one unit' },
+      data: { count: 640, cols: 40, grow: 1, box: [0.4, 0.3, 0.94, 0.76], note: 'Made-up placeholder count: one dot is one unit' },
       transition: { type: 'wipe', dur: 1.8 },
       beats: [
-        { dur: 1.2, text: [{ pos: 'bottom-left', kind: 'number', text: '640' }, { pos: 'bottom-left-sub', kind: 'body', text: 'A made-up count, one dot for each unit.' }] },
+        { dur: 1.2, text: [{ pos: 'bottom-left', kind: 'number', text: '640' }, { pos: 'bottom-left', kind: 'body', text: 'A made-up count, one dot for each unit.' }] },
         { dur: 6, ease: 'linear', text: [{ pos: 'top-right', kind: 'body', text: 'The dots arrive slowly, at a steady pace, so the number has time to register.' }] },
       ],
     },
@@ -41,14 +41,14 @@ const ESSAY = {
       transition: { type: 'dissolve', dur: 2.4 },
       beats: [
         { dur: 2.6, text: [{ pos: 'top-left', kind: 'headline', text: 'Areas, not widths' }] },
-        { dur: 1.4, text: [{ pos: 'lower-third', kind: 'body', text: 'A circle with four times the value has four times the area, so it is twice as wide, not four times.' }] },
+        { dur: 1.4, text: [{ pos: 'top-left', kind: 'body', text: 'A circle with four times the value has four times the area, so it is twice as wide, not four times.' }] },
       ],
     },
     {
       id: 'quote', chapter: 'Part two', scene: 'field', data: { tint: [0.75, 0.8, 0.9], drift: 0.4 },
       transition: { type: 'push', dur: 2 },
       beats: [
-        { dur: 2, text: [{ pos: 'quote', kind: 'quote', text: '“A placeholder quotation sits here, set apart from the running text, with room around it.”' }, { pos: 'quote-source', kind: 'source', text: 'Placeholder source, placeholder date' }] },
+        { dur: 2, text: [{ pos: 'quote', kind: 'quote', text: '“A placeholder quotation sits here, set apart from the running text, with room around it.”' }, { pos: 'quote', kind: 'source', text: 'Placeholder source, placeholder date' }] },
       ],
     },
     {

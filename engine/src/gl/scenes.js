@@ -24,7 +24,7 @@
   const S = (GL.scenes = GL.scenes || {});
   const fmt = (data, v) => (data.format ? data.format(v) : String(v));
   const note = (data, aspect) =>
-    data.note ? [{ x: aspect / 2 - 0.04, y: -0.44, text: data.note, kind: 'note', align: 'right', alpha: 1 }] : [];
+    data.note ? [{ x: aspect / 2 - 0.04, y: -0.4, text: data.note, kind: 'note', align: 'right', alpha: 1 }] : [];
   const ease = (x) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
   // stagger: item i of n starts at i/(n-1) * spread of the grow beat; GLSL twin is stag() below
   const stag = (g, i, n, spread = 0.35) => ease((g - (n > 1 ? (i / (n - 1)) * spread : 0)) / (1 - spread));
@@ -120,7 +120,8 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));float base=uD[0].x,px=1.4
     },
   };
 
-  // one dot per unit, filling row by row at a steady pace; data: { count, cols, grow, note }
+  // one dot per unit, filling row by row at a steady pace; data: { count, cols, grow, note, box }
+  // box: [left, top, right, bottom] as fractions of the screen, to leave room for words (default: the middle)
   S.tally = {
     frag:
       STAG +
@@ -137,10 +138,15 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));float base=uD[0].x,px=1.4
       const N = Math.max(0, Math.floor(data.count || 0)),
         cols = Math.max(1, data.cols || Math.ceil(Math.sqrt(N * aspect))),
         rows = Math.max(1, Math.ceil(N / cols));
-      const s = Math.min((aspect * 0.7) / cols, 0.5 / rows);
+      const bx = data.box || [0.15, 0.22, 0.85, 0.74];
+      const L0 = (bx[0] - 0.5) * aspect,
+        R0 = (bx[2] - 0.5) * aspect,
+        T0 = 0.5 - bx[1],
+        B0 = 0.5 - bx[3];
+      const s = Math.min((R0 - L0) / cols, (T0 - B0) / rows);
       const d = new Float32Array(64);
       d.set([N, cols, s, 0], 0);
-      d.set([(-cols * s) / 2, (rows * s) / 2 - 0.04, rows, 0], 4);
+      d.set([(L0 + R0 - cols * s) / 2, (T0 + B0 + rows * s) / 2, rows, 0], 4);
       return { d, n: N };
     },
     labels: (data, L, v, aspect) => note(data, aspect),

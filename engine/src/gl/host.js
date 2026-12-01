@@ -187,7 +187,10 @@ precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSe
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
     };
-    H.finish = () => gl.finish();
+    H.finish = () => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    };
     H.pixels = () => {
       if (!W) return null;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
