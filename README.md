@@ -67,6 +67,7 @@ Start sound for the music. Move the mouse to see the controls.
 | `players/danbury-academies-clock.html` | The Academies film below with a wall clock and a session timer, for a classroom screen |
 | `players/sanctioned-corporate-calm.html` | Sanctioned Corporate Calm: a 20-minute seamless study loop built from the Academies film's tunes, with a wall clock and a session timer |
 | `players/gen-player.html` | The generative library below as one self-contained file (USB-stick ready) |
+| `players/essay-demo.html` | The motion-essay engine in the kit (for ProofEr): shader scenes (bars from zero, a dot tally, proportional areas), quiet transitions, words over the picture. Placeholder words and made-up numbers, labelled so. Built by `tools/build_essay_demo.py` |
 
 - **Generative motion library:** double-click **`gen/player.html`**. Press **G** for the gallery of ready-made
   cartridges (Truchet tiles, 3D dot meshes, dot swarms that fly into words, flow fields, Julia sets, tunnels,
@@ -89,6 +90,7 @@ so they run from Thonny or any editor's Run button, or from a terminal (`python3
 | The **Academies film and the Sanctioned Corporate Calm study loop, with a wall clock + timer** | `tools/build_academies_clock.py` (re-run after any change to either master in `academies-film/`) | `dist/danbury-academies-clock.html`, `dist/sanctioned-corporate-calm.html` |
 | A **self-contained gen player** to put on a USB stick | `python3 gen/build.py` | `gen/dist/gen-player.html` |
 | **One gen cartridge as its own HTML and/or an MP4 with its music** | run `tools/gen_export.py` (pick cartridge + folder) | the folder you picked |
+| The **motion essay demo** (the kit's essay engine) | `tools/build_kit.py`, then `tools/build_essay_demo.py` | `dist/essay-demo.html` |
 
 The first build downloads the open-source fonts (SIL OFL, from Google Fonts' GitHub) and caches them; after that,
 everything is offline. `tools/build.py` needs `pip install fonttools brotli`.
@@ -165,7 +167,7 @@ the project: the reusable parts are already here, so a new piece is mostly a sho
 | `proj/<piece>/` | One piece's brief, copy and sources (`cdrom`, `pltw`, `cs`, `ex`, `ssr`, `academies`) |
 | `living/`, `jukebox/` | The living-poster engine and the jukebox page |
 | `engine/` | The starter timeline engine the Academies film grew from; `engine/src/audio/dsp.js` is the DSP everything uses |
-| `kit/` | Engine parts packaged for other projects (the lens, the DSP), versioned, with sha256s in `kit/KIT.json`; built by `tools/build_kit.py`, never edited by hand |
+| `kit/` | Engine parts packaged for other projects (the lens, the DSP, the motion-essay engine), versioned, with sha256s in `kit/KIT.json`; built by `tools/build_kit.py`, never edited by hand |
 | `academies-film/` | The finished Academies hallway film |
 | `fonts/` | Downloaded open-source fonts and their licenses |
 
