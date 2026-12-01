@@ -1,18 +1,21 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "AGPL-3.0-only",
   "files": {
-    "CHANGELOG.md": "1547225027831550678c749e1cc6cc195c6e38421145a77b1ec8193fd6eb1ef5",
-    "README.md": "fbcd43d6423fb02703a6f86599413863c50528e24bcb00919fd8543e9a51c914",
+    "CHANGELOG.md": "4de08d7c39c3a6b418ac7ee55584912b515aa017b5f95c22d8642505c29e4760",
+    "README.md": "97a10c0a6a54474dbe9cbeb2e9fbf3b4d0193bfa95ce28ec0de4313d519453a7",
+    "audio/bed.js": "8763a554ec238e8bc314fe3ea194243b8ed57ec513d64617f5547153b6ba3f7f",
     "audio/dsp.js": "0d12522bbf01dce3ac69b2cc76e8a677ab396d422afbe642a58d566873d2992e",
-    "essay/beats.js": "79fb73a34693ac610de6b29db1ba8f1d33940dc78c3d5abe18f30db63e6f7b74",
-    "essay/player.js": "fcf99547c7e11f7af0a37ada488dc7c4089951bc9f7a2e3c14658268118ed46e",
-    "essay/text.js": "da0e53ae511b540fe4abfb58afe8ca8e0cd516556c81e45149a775d6d2691e0c",
+    "essay/beats.js": "70414f4cfbe753ba0bd8691c8e03c22beaf9282a475089ce0faac2ecab7d119c",
+    "essay/player.js": "35c7d8c04efc39641bfb67e5b9d3f11fff6fe808c1174205c7ca094ab29b859b",
+    "essay/text.js": "9c6d4e8873c6ddafa7087b9306b3ca7429afe1a4723ae55b9b4f4a46041cbf43",
+    "essay/track.js": "94b8c959f64b372c8e6566051aeec8bdb70cfce708498376929623a830fdbb5a",
     "fx/lens.js": "0eda5b4e85ea57131acdb7f90adb794744f29c29291e7cf5a03e8fbe0a41b674",
     "gl/gl.js": "2a939e8ac5e4b9fec4e19f97dc6cf5694dd2b4c9c5c6701926ae241a969a84f6",
-    "gl/host.js": "c5396ec9d00f363a6553725ad1e00217340e6fff05bf4a003b9b56be4289b2c9",
-    "gl/scenes.js": "4239f4f922b99943b948686d0f29bac6a16d890f6178f54d558ae14287570e2f",
+    "gl/host.js": "9f44908e53d04407e35bc34ff085a3f24ebda82e09a95b60c5fc92c6321865b6",
+    "gl/scenes.js": "e511a1aeb6f5a833fbfd958e07d2df2caef1fc6c3a25cc9c84ee590ef051f432",
     "gl/transitions.js": "66f9534be61589d62e150492234b9c9235ec75947deec7be5475bbc894047e92",
-    "tools/essay-qa.js": "73859d8f6ba709500dbebed8ff3b6621cd921e5fa59193e882f7cf576190d407"
+    "tools/essay-qa.js": "785c75fcc0d671e75cdedbe36dc48930a4c567dc6cd4f794d0f18bd372994b52",
+    "tools/render-bed.js": "27c92fe07e4a0a5eb6a921e4e1ef32c637fcc5a829b68f23c284712598850d7a"
   }
 }

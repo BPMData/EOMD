@@ -12,7 +12,8 @@
    const s = TL.at(t);    // { t, scene, beat, beatT, raw[], p[], trans, k(beat, t0, t1, ease) }
    const C = DHS.beats.clock();  C.advance(realDt);  C.t   // fixed 1/60 s steps; C.set(t) to seek
 
-   Reading time (Q-Day's rule): hold = 2.6 s + 0.31 s a word, kept between 5.2 and 16 s, for a beat with words.
+   Reading time (Q-Day's rule): hold = 2.6 s + 0.31 s a word, kept between 5.2 and 16 s, for a beat with words
+   (a beat can change the limits with reading: { max: 40 }, as a page of sources does).
    The words themselves are never changed; only the timing comes from them.
 
    Standalone: needs only the DHS namespace. */
@@ -37,7 +38,12 @@
   // ---- reading time
   const READING = { base: 2.6, perWord: 0.31, min: 5.2, max: 16 };
   const countWords = (s) => (String(s || '').match(/\S+/g) || []).length;
-  const beatWords = (b) => (b.text || []).reduce((n, x) => n + countWords(typeof x === 'string' ? x : x.text), 0);
+  // words in a beat: text blocks, plus the titles and notes of a sources list
+  const blockWords = (x) =>
+    typeof x === 'string'
+      ? countWords(x)
+      : countWords(x.text) + (x.items || []).reduce((n, it) => n + countWords(it.title) + countWords(it.note), 0);
+  const beatWords = (b) => (b.text || []).reduce((n, x) => n + blockWords(x), 0);
   const readingHold = (n, r = READING) => (n > 0 ? clamp(r.base + r.perWord * n, r.min, r.max) : 0);
 
   // ---- seeded random (mulberry32) and a string hash (FNV-1a) to make seeds from names
@@ -86,7 +92,13 @@
           index: j,
           delay: b.delay != null ? b.delay : 0,
           dur: b.dur != null ? b.dur : 1.6,
-          hold: b.hold != null ? b.hold : Math.max(readingHold(words, reading), j === 0 && !words ? 1.5 : 0),
+          hold:
+            b.hold != null
+              ? b.hold
+              : Math.max(
+                  readingHold(words, b.reading ? Object.assign({}, reading, b.reading) : reading),
+                  j === 0 && !words ? 1.5 : 0
+                ),
           ease: ease(b.ease),
           words,
           start: t,

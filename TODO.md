@@ -17,13 +17,21 @@ hooks + `engine/tools/essay-qa.js` (§6), WebGL2 toolkit, scene host, render-to-
 texture (§1), six transitions (§1), HTML text over the picture (§3), and a demo essay with placeholder content
 (`players/essay-demo.html`, built by `tools/build_essay_demo.py`). Sources: `engine/src/essay/`, `engine/src/gl/`.
 
+**Kit v0.3.0 (Dec 1, 2026): ProofEr's addendum** for its first motion essay (holocaust-by-country, watched on
+viewers' own laptops, tablets and phones): portrait layouts for every scene and text position (QA at 390×844 and
+1920×1080), plays by itself with an always-visible pause button (Space), words as per-language JSON tracks with
+holds per language (`engine/src/essay/track.js`), data-row scene templates and the `nested` scene, one quiet drone
+bed (`engine/src/audio/bed.js`, −36 LUFS, ffmpeg-checked), a sources chapter with working links, and a takeaway.
+
 **Next, in order** (not started):
 1. **GPU letter-by-letter type** (§3).
-2. **Sound hits and beds that know the cut** (§4), with the live-mix loudness plan; then the start screen's "Begin with
-   sound" gets a real sound (the shell already takes `opts.sound`).
-3. **MP4 export of an essay** (§6): `tools/html_to_mp4.py` stepping the fixed clock via `EOMD_ESSAY.at(t)`.
-4. **Presenter tools** (§5): notes (N), a second window (P), the scene grid (O), a talk timer.
-5. Adaptive quality and warm-up (§5); linked/portal transitions and scene snapshots (§1); scrambled headlines (§3).
+2. **Sound hits and effects** (§4); beds that know the cut. One drone bed is done (v0.3.0).
+3. **MP4 export of an essay** (§6): `tools/html_to_mp4.py` stepping the fixed clock via `EOMD_ESSAY.at(t)`, with the
+   bed rendered offline (`DHS.bed.steps`).
+4. Adaptive quality and warm-up (§5); linked/portal transitions and scene snapshots (§1); scrambled headlines (§3).
+
+**Dropped from the essay player (ProofEr, Dec 1):** presenter notes (N), the second window (P) and the scene grid
+(O). Essays play by themselves; revisit only if a presented talk comes along.
 
 Ordered by what unblocks the most. Each item says where it would live. "Essay player" means the player shell EOMD
 builds for the kit (§0), which ProofEr uses for motion essays.
@@ -189,9 +197,10 @@ tokens today).
   - progress bar with gaps between chapters;
   - keyboard, swipe and right-click to go back; plays by itself (A); black screen (.); help card (?);
   - `#scene-beat` links that work with the back button.
-- [ ] **Presenter tools:** notes for every beat (N), notes in a second window kept in step (P), a grid of all scenes
+- [ ] **Presenter tools** (dropped for essays, Dec 1: see the top of this file): notes for every beat (N), notes in a second window kept in step (P), a grid of all scenes
   with thumbnails (O), and a talk timer.
-- [ ] **Fill the screen without black bars:** lay out in 1920×1080 design units and widen the view to the screen's
+- [x] **Fill the screen without black bars** (essays, v0.2.0/0.3.0: the GL canvas fills the screen and scenes lay out
+  for its shape, portrait included; the 2D runtime still letterboxes): lay out in 1920×1080 design units and widen the view to the screen's
   shape (`engine/src/player/runtime.js` letterboxes today).
 - [ ] **Quality that adapts.**
   - Render-scale steps 1 / 0.84 / 0.70 / 0.58: drop a step after about 1.2 s of slow frames, climb back only after

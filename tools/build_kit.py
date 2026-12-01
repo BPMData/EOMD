@@ -17,7 +17,9 @@ MODE = 'build'  # 'build' or 'check'
 PARTS = {
     'fx/lens.js': 'engine/src/fx/lens.js',
     'audio/dsp.js': 'engine/src/audio/dsp.js',
+    'audio/bed.js': 'engine/src/audio/bed.js',
     'essay/beats.js': 'engine/src/essay/beats.js',
+    'essay/track.js': 'engine/src/essay/track.js',
     'essay/text.js': 'engine/src/essay/text.js',
     'essay/player.js': 'engine/src/essay/player.js',
     'gl/gl.js': 'engine/src/gl/gl.js',
@@ -25,6 +27,7 @@ PARTS = {
     'gl/scenes.js': 'engine/src/gl/scenes.js',
     'gl/host.js': 'engine/src/gl/host.js',
     'tools/essay-qa.js': 'engine/tools/essay-qa.js',
+    'tools/render-bed.js': 'engine/tools/render-bed.js',
 }
 # Hand-written kit files (listed and hashed in KIT.json, never generated)
 DOCS = ['README.md', 'CHANGELOG.md']
