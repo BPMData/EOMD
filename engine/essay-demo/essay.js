@@ -18,7 +18,7 @@ const ESSAY = {
     },
     {
       id: 'bars', chapter: 'Part one', scene: 'bars',
-      data: { values: [12, 30, 21, 45, 8], labels: ['A', 'B', 'C', 'D', 'E'], max: 50, unit: '', note: 'Made-up placeholder numbers' },
+      data: { values: [12, 30, 21, 45, 8], labels: ['A', 'B', 'C', 'D', 'E'], max: 50, grow: 1, note: 'Made-up placeholder numbers' },
       transition: { type: 'crossfade', dur: 2.2 },
       beats: [
         { dur: 1.2, text: [{ pos: 'top-left', kind: 'headline', text: 'Five made-up values' }] },
@@ -28,11 +28,11 @@ const ESSAY = {
     },
     {
       id: 'tally', chapter: 'Part one', scene: 'tally',
-      data: { count: 640, per: 1, cols: 40, note: 'Made-up placeholder count: one dot is one unit' },
+      data: { count: 640, cols: 40, grow: 1, note: 'Made-up placeholder count: one dot is one unit' },
       transition: { type: 'wipe', dur: 1.8 },
       beats: [
         { dur: 1.2, text: [{ pos: 'bottom-left', kind: 'number', text: '640' }, { pos: 'bottom-left-sub', kind: 'body', text: 'A made-up count, one dot for each unit.' }] },
-        { dur: 6, text: [{ pos: 'top-right', kind: 'body', text: 'The dots arrive slowly, at a steady pace, so the number has time to register.' }] },
+        { dur: 6, ease: 'linear', text: [{ pos: 'top-right', kind: 'body', text: 'The dots arrive slowly, at a steady pace, so the number has time to register.' }] },
       ],
     },
     {

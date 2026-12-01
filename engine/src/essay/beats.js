@@ -135,7 +135,14 @@
       const p = raw.map((r, j) => S.beats[j].ease(r));
       const trans =
         t < S.body && S.trans.dur > 0
-          ? { type: S.trans.type, from: i - 1, to: i, p: clamp01((t - S.start) / S.trans.dur), dur: S.trans.dur }
+          ? {
+              type: S.trans.type,
+              from: i - 1,
+              to: i,
+              p: clamp01((t - S.start) / S.trans.dur),
+              dur: S.trans.dur,
+              fromT: i ? t - scenes[i - 1].body : 0,
+            }
           : null;
       const B = beat >= 0 ? S.beats[beat] : null;
       return {
@@ -180,15 +187,18 @@
   // Fixed-step clock: real time goes in, whole 1/fps steps come out, so frame rate never changes what is shown
   // at a given t, and an export stepping at 1/60 s sees exactly the frames a viewer saw.
   function clock(fps = 60) {
-    let n = 0,
+    let base = 0,
+      n = 0,
       acc = 0;
     return {
       fps,
       get t() {
-        return n / fps;
+        return base + n / fps;
       },
+      // a seek lands exactly on t; steps continue from there in whole 1/fps steps
       set(t) {
-        n = Math.round(t * fps);
+        base = t;
+        n = 0;
         acc = 0;
       },
       // dt in seconds of real time (capped, so a sleeping tab doesn't jump); rate: 1 forward, -2.4 rewinding

@@ -18,6 +18,11 @@
    L.draw(canvas, t);                  // every frame, after the 2D canvas is drawn
    L.set({ bloom: 0.5 });  L.onfail = () => {...};  L.dispose();
 
+   On a GPU texture (kit 0.2.0): share the scene's WebGL2 context and pass its texture, so nothing is uploaded and
+   linear-light highlights above 1 reach the glow and tone curve at full strength:
+   const L = DHS.lens.create(knobs, { gl });   // draws into gl's default framebuffer
+   L.drawTexture(texture, w, h, t);            // texture: linear light (e.g. a half-float render target)
+
    Standalone: needs only the DHS namespace, so any build (CD-ROM, living posters, gen) can inline it. */
 (function (G) {
   'use strict';
@@ -58,9 +63,10 @@ float h13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*
   // 13-tap downsample (sRGB source on the first level, with the soft threshold); linear light after that
   const DOWN =
     HEAD +
-    `uniform sampler2D S;uniform vec2 uPx;uniform float uFirst,uTh,uKnee;
+    `uniform sampler2D S;uniform vec2 uPx;uniform float uFirst,uTh,uKnee,uLin;
 vec3 s(vec2 d){vec3 c=texture(S,v+d*uPx).rgb;
- if(uFirst>.5){float m=max(c.r,max(c.g,c.b));c=toLin(c)*smoothstep(uTh-uKnee,uTh+uKnee,m);c/=1.+luma(c)*.12;}
+ if(uFirst>.5){vec3 g=uLin>.5?toSrgb(min(c,1.)):c;float m=max(g.r,max(g.g,g.b));
+  c=(uLin>.5?max(c,0.):toLin(c))*smoothstep(uTh-uKnee,uTh+uKnee,m);c/=1.+luma(c)*.12;}
  return c;}
 void main(){vec3 c=s(vec2(0))*.125;
  c+=(s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.125;
@@ -77,7 +83,7 @@ void main(){vec3 c=vec3(0);
   const POST =
     HEAD +
     `uniform sampler2D S,B,SB;uniform vec2 R;uniform vec3 uTint,uLift,uGain;
-uniform float uExp,uBloom,uHal,uStreak,uFringe,uTone,uCon,uSat,uVig,uGrain,uDither,uSeed;
+uniform float uExp,uBloom,uHal,uStreak,uFringe,uTone,uCon,uSat,uVig,uGrain,uDither,uSeed,uLin;
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 vec3 agx(vec3 v){const mat3 M=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);
  v=M*v;v=clamp(log2(max(v,1e-10)),-12.47393,4.026069);v=(v+12.47393)/(4.026069+12.47393);
@@ -87,9 +93,9 @@ vec3 agx(vec3 v){const mat3 M=mat3(.842479062253094,.0423282422610123,.042375654
 void main(){vec2 q=v-.5;
  vec3 src=texture(S,v).rgb,c=src;
  if(uFringe>0.){vec2 off=q*1.41421*(dot(q,q)*2.)*uFringe/R;c.r=texture(S,v+off).r;c.b=texture(S,v-off).b;}
- bool touched=uExp!=1.||uBloom>0.||uStreak>0.||uTone>.5;
+ bool touched=uLin>.5||uExp!=1.||uBloom>0.||uStreak>0.||uTone>.5;
  if(touched){
-  c=toLin(c)*uExp;
+  c=(uLin>.5?max(c,0.):toLin(c))*uExp;
   if(uBloom>0.)c+=texture(B,v).rgb*uBloom*vec3(1.+uHal*.35,1.-uHal*.05,1.-uHal*.35);
   if(uStreak>0.){vec3 st=vec3(0);float ws=0.;
    for(int i=1;i<17;i++){float fi=float(i),w=exp(-fi*.21);ws+=2.*w;
@@ -111,22 +117,25 @@ void main(){vec2 q=v-.5;
   const reduced = () => !!(G.matchMedia && G.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const TONE = { none: 0, aces: 1, film: 1, agx: 2 };
 
-  function create(knobs = {}) {
+  function create(knobs = {}, shared = null) {
     const k = Object.assign({}, DEFAULTS, knobs);
-    const canvas = G.document ? G.document.createElement('canvas') : null;
+    const canvas = shared && shared.gl ? shared.gl.canvas : G.document ? G.document.createElement('canvas') : null;
     const api = { canvas, ok: false, knobs: k, onfail: null };
     api.set = (o) => Object.assign(k, o);
     api.draw = () => false;
     api.dispose = () => {};
     if (!canvas) return api;
     // preserveDrawingBuffer: stills and MP4 frames (page screenshots, toDataURL) always see the last frame
-    const gl = canvas.getContext('webgl2', {
-      alpha: false,
-      antialias: false,
-      depth: false,
-      stencil: false,
-      preserveDrawingBuffer: true,
-    });
+    const gl =
+      shared && shared.gl
+        ? shared.gl
+        : canvas.getContext('webgl2', {
+            alpha: false,
+            antialias: false,
+            depth: false,
+            stencil: false,
+            preserveDrawingBuffer: true,
+          });
     if (!gl) return api;
 
     const mk = (fs) => {
@@ -188,6 +197,7 @@ void main(){vec2 q=v-.5;
     const BLOOM_K = 0.5; // calibration: bloom 0.25 matches the first lens next to a bright edge, with a wider, softer tail
     let P = null,
       src = null,
+      vao = null,
       down = [],
       up = [],
       W = 0,
@@ -204,7 +214,7 @@ void main(){vec2 q=v-.5;
       if (!P.down || !P.up || !P.post) return false;
       half = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
       gl.getExtension('OES_texture_float_linear');
-      const vao = gl.createVertexArray();
+      vao = gl.createVertexArray();
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); // one triangle over the screen
@@ -248,17 +258,14 @@ void main(){vec2 q=v-.5;
     };
     const tri = () => gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    // source: any canvas, image or video. t: seconds (seeds grain and dither).
-    api.draw = (source, t = 0) => {
-      if (!api.ok || lost) return false;
-      const w = source.width,
-        h = source.height;
-      if (!w || !h) return false;
+    const size = (w, h) => {
       if (w !== W || h !== H) {
         W = w;
         H = h;
-        canvas.width = w;
-        canvas.height = h;
+        if (!shared) {
+          canvas.width = w;
+          canvas.height = h;
+        }
         freeAll();
         for (let l = 0; l < MAXL; l++) {
           const s = 2 << l,
@@ -268,11 +275,29 @@ void main(){vec2 q=v-.5;
           up.push(target(lw, lh));
         }
       }
+    };
+    // source: any canvas, image or video. t: seconds (seeds grain and dither).
+    api.draw = (source, t = 0) => {
+      if (!api.ok || lost) return false;
+      const w = source.width,
+        h = source.height;
+      if (!w || !h) return false;
+      size(w, h);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, src);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      return run(src, t, 0);
+    };
+    // texture: a GPU texture in this context holding linear light, w x h (the output size)
+    api.drawTexture = (texture, w, h, t = 0) => {
+      if (!api.ok || lost || !w || !h) return false;
+      size(w, h);
+      return run(texture, t, 1);
+    };
+    const run = (srcTex, t, lin) => {
+      gl.bindVertexArray(vao);
 
       const glow = k.bloom > 0 || k.streak > 0,
         L = Math.max(1, Math.min(MAXL, Math.round(k.levels)));
@@ -280,13 +305,14 @@ void main(){vec2 q=v-.5;
         streakTex = down[0].t,
         streakN = 1;
       if (glow) {
-        let prev = src,
+        let prev = srcTex,
           pw = W,
           ph = H;
         for (let l = 0; l < L; l++) {
           pass(P.down, down[l], [['S', prev]]);
           setf(P.down.u, 'uPx', 1 / pw, 1 / ph);
           setf(P.down.u, 'uFirst', l ? 0 : 1);
+          setf(P.down.u, 'uLin', lin);
           setf(P.down.u, 'uTh', k.threshold);
           setf(P.down.u, 'uKnee', Math.max(1e-3, k.knee));
           tri();
@@ -313,12 +339,13 @@ void main(){vec2 q=v-.5;
       const u = P.post.u,
         seedN = reduced() ? 0 : Math.floor(Math.max(0, t) * k.grainFps);
       pass(P.post, null, [
-        ['S', src],
+        ['S', srcTex],
         ['B', glowTex],
         ['SB', streakTex],
       ]);
       setf(u, 'R', W, H);
       setf(u, 'uExp', k.exposure);
+      setf(u, 'uLin', lin);
       setf(u, 'uBloom', glow ? (k.bloom * BLOOM_K) / L : 0);
       setf(u, 'uHal', k.halation);
       setf(u, 'uStreak', glow ? k.streak / streakN : 0);
@@ -338,6 +365,7 @@ void main(){vec2 q=v-.5;
     };
     api.dispose = () => {
       freeAll();
+      if (shared) return void (api.ok = false);
       const x = gl.getExtension('WEBGL_lose_context');
       if (x) x.loseContext();
       api.ok = false;
