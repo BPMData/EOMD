@@ -1074,7 +1074,7 @@
    (BS.1770 integrated, LUFS) and true-peak limited (default ceiling -1.5 dBTP). Same seed and knobs, same samples.
 
    const out = DHS.dsp.drain(DHS.bed.steps(knobs));     // { L, R, sr, seconds, lufs, truePeakDb, gainDb }
-   DHS.bed.renderAsync(knobs).then(...)                  // in ~8 ms slices on the main thread (page keeps drawing)
+   DHS.bed.renderAsync(knobs).then(...)                  // in a worker; or in ~8 ms slices on the main thread
    const sound = DHS.bed.sound(knobs);                   // the essay player's sound hook (DHS.essay.mount opts.sound)
      sound.prepare()            starts rendering now (the player calls it when it mounts)
      sound.start(audioContext)  when rendered, loops it with a slow fade in
@@ -1184,7 +1184,46 @@
     };
   }
 
-  const renderAsync = (knobs) => DHS.dsp.runAsync(steps(knobs), { budgetMs: 8 });
+  // In a page where the kit files are inlined, the bed renders in a background worker made from their own text, so
+  // a busy or slow page (big screen, slow GPU, phone) can't starve it. Where workers are blocked, or the scripts
+  // were loaded by src (dev pages), it renders on the main thread in ~8 ms slices.
+  const SELF = G.document && G.document.currentScript ? G.document.currentScript.textContent : '';
+  const inWorker = (knobs) =>
+    new Promise((resolve, reject) => {
+      const dsp = G.document && Array.from(G.document.scripts).find((x) => x.textContent.includes('(DHS.dsp = {})'));
+      if (!SELF || !dsp || !G.Worker || !G.Blob || !G.URL) return reject(new Error('no worker sources'));
+      const code =
+        dsp.textContent +
+        '\n' +
+        SELF +
+        '\nonmessage=(e)=>{const r=DHS.dsp.drain(DHS.bed.steps(e.data));postMessage(r,[r.L.buffer,r.R.buffer]);};';
+      const url = G.URL.createObjectURL(new G.Blob([code], { type: 'text/javascript' }));
+      let w;
+      try {
+        w = new G.Worker(url);
+      } catch (err) {
+        G.URL.revokeObjectURL(url);
+        return reject(err);
+      }
+      const done = () => {
+        w.terminate();
+        G.URL.revokeObjectURL(url);
+      };
+      w.onmessage = (e) => {
+        done();
+        resolve(Object.assign(e.data, { via: 'worker' }));
+      };
+      w.onerror = (e) => {
+        done();
+        e.preventDefault && e.preventDefault();
+        reject(new Error('worker failed'));
+      };
+      w.postMessage(knobs || {});
+    });
+  const renderAsync = (knobs) =>
+    inWorker(knobs).catch(() =>
+      DHS.dsp.runAsync(steps(knobs), { budgetMs: 8 }).then((r) => Object.assign(r, { via: 'main thread' }))
+    );
 
   // The essay player's sound hook. Rendering takes a second or two of sliced work after "Begin with sound".
   function sound(knobs = {}) {

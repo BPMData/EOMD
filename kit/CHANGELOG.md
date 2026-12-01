@@ -25,8 +25,9 @@ behaviour: Space now pauses and plays instead of going to the next beat.
   `orient`; tally takes `boxPortrait`; `GL.band(aspect)` is the shared data area.
 - `audio/bed.js` (`DHS.bed`): **one quiet generative drone bed** on the DSP: a seamless loop (every partial and swell
   a whole number of cycles), normalised to a loudness target (default -36 LUFS) and true-peak limited (-1.5 dBTP),
-  rendered in slices on the main thread, starting as soon as the page loads (about 2 s of work for the default 30 s
-  loop), so it is usually ready before the viewer presses Begin. `essay.sound = { bed: knobs }`; the start screen
+  rendered in a background worker made from the inlined kit files (main-thread slices where workers are blocked),
+  starting as soon as the page loads (about 2 s of work for the default 30 s loop), so it is usually ready before
+  the viewer presses Begin. `essay.sound = { bed: knobs }`; the start screen
   offers with sound or silently, and M or the sound button turns it on or off. Checked with ffmpeg: -36.0 LUFS,
   true peak -26.8 dBTP. `tools/render-bed.js` writes it to a WAV (with the exact true peak) for that check.
 - **Sources chapter:** `{ id: 'sources', type: 'sources', perPage: 3 }` shows the track's sources as a list:

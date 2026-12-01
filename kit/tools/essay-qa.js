@@ -146,6 +146,7 @@ const fs = require('fs');
         status: S.status,
         lufs: r ? +r.lufs.toFixed(2) : null,
         samplePeakDb: r ? +r.samplePeakDb.toFixed(2) : null,
+        via: r ? r.via : null,
         seconds: r ? r.seconds : null,
       };
     });
@@ -197,7 +198,7 @@ const fs = require('fs');
     ``,
     `## Sound`,
     report.sound
-      ? `- ${report.sound.status}: ${report.sound.lufs} LUFS, sample peak ${report.sound.samplePeakDb} dBFS, ${report.sound.seconds} s loop, ready ${report.sound.readySeconds} s after Begin (true peak: tools/render-bed.js + ffmpeg)`
+      ? `- ${report.sound.status}: ${report.sound.lufs} LUFS, sample peak ${report.sound.samplePeakDb} dBFS, ${report.sound.seconds} s loop, ready ${report.sound.readySeconds} s after Begin, rendered in ${report.sound.via} (true peak: tools/render-bed.js + ffmpeg)`
       : '- no sound in this essay',
     ``,
     `## Speed (ms a frame on this machine's GPU; SwiftShader in CI is far slower than a real one)`,
