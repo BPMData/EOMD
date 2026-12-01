@@ -1,5 +1,31 @@
 # Kit changelog
 
+## 0.4.0 (2026-12-01)
+
+Fixes from ProofEr's review of the essay demo. Minor bump: the fixes add knobs and a scene method. Essays built on
+0.3.0 still play; the bed is louder and brighter by default, and small type is bigger on laptops.
+
+- **The drone bed plays on phone and laptop speakers.** 0.3.0 measured -36 LUFS overall but -54 LUFS above 400 Hz:
+  nearly all of it was below what small speakers reproduce. The body is now an open chord from D4 up (D4 A4 D5 E5 A5,
+  no third, no melody) with soft overtones (`partials`) and a breath of air around 1.8 kHz; D2 stays as an optional
+  low layer (`low`, default 0.35) that adds weight on headphones without carrying the sound. Default target -28 LUFS;
+  the true-peak limiter stays. Even: levels drift by at most about 1.5 dB, the slow change is in the overtones.
+  Measured with ffmpeg: -28.0 LUFS, -30.3 above 300 Hz, -32.0 above 400 Hz, loudness range 1.5 LU, true peak
+  -20.6 dBTP. New knobs: `partials`, `shift`, `low`.
+- **Small-speaker check:** the bed reports `smallSpeakerLufs` (loudness above 300 Hz); `tools/render-bed.js` and
+  `essay-qa.js` fail when it is more than 6 dB under the full band, and print both numbers.
+- **Bigger small type on laptops and TVs:** on landscape screens 600 px or taller, labels, notes, source lines and
+  the sources list have a floor tied to the screen's height (1920x1080: category labels 19 -> 26 px, sources list
+  20 -> 28 px; 1366x768: 14 -> 18 px, 15 -> 20 px). Phone sizes don't change.
+- **Text never covers data:** scenes report where their data is drawn at full size (`marks` in a scene cartridge,
+  `DHS.gl.sceneMarks`), and `E.layoutCheck()` flags any text panel over a bar, dot or circle. Fixed what it found:
+  the portrait data band now clears the bottom text (the tally's count panel covered its last rows of dots), the
+  landscape band starts lower (three lines of top text met the tallest bar's value), and very wide screens (aspect
+  1.9 and up: phones held sideways) get a side layout, data on the right and words in a left column. Tally takes
+  `boxSide`.
+- The controls stay hidden unless the pointer really moves (browsers send a mousemove when the page changes under a
+  still pointer, which woke them in stills and on kiosks).
+
 ## 0.3.0 (2026-12-01)
 
 ProofEr's addendum for its first motion essay, which plays on viewers' own laptops, tablets and phones. Minor bump:

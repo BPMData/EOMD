@@ -48,7 +48,7 @@ The essay holds the structure, the data and the timing; the tracks hold every wo
 const ESSAY = {
   lang: 'en',                                                  // used when no track matches the viewer
   lens: { bloom: 0.12, streak: 0, vignette: 0.28 },            // or null for no lens
-  sound: { bed: { lufs: -36 } },                               // or null: no sound, the start screen says "Begin"
+  sound: { bed: { lufs: -28 } },                               // or null: no sound, the start screen says "Begin"
   templates: {
     country: { steps: [
       { scene: 'bars', fields: ['population', 'murdered', 'survived'], data: { grow: 1 }, beats: [{ dur: 1.2 }, { dur: 3 }] },
@@ -84,18 +84,20 @@ const ESSAY = {
 - A row's missing value (`null`) is drawn as nothing and labelled with `ui.noData`, never as zero. `scale: 'all'`
   puts every row on one scale.
 - Text positions: `center`, `chapter`, `quote` (these share the middle), `lower-third`, `top-left`, `top-right`,
-  `bottom-left`, `bottom-right` (full width on portrait screens). Kinds: `body`, `headline`, `chapter`, `quote`,
+  `bottom-left`, `bottom-right` (full width on portrait screens; a left column on very wide ones, aspect 1.9 and up). Kinds: `body`, `headline`, `chapter`, `quote`,
   `source`, `number`, `note`, `takeaway`. Restyle with CSS variables on `.eo-root`: `--eo-ink`, `--eo-bg`,
   `--eo-font`, `--eo-display`, `--eo-serif`, `--eo-accent`.
 - `?lang=es` picks a track; with several tracks a language menu appears. A track marked `"draft": true` shows as
   "(draft)" in the menu and is reported in the console.
-- A new scene is a cartridge in `DHS.gl.scenes` (`frag`, `layout(data, aspect)`, `labels`); lay it out for both
-  `aspect >= 1` and portrait (`DHS.gl.band(aspect)` is the shared data area). A new transition is a shader in
+- A new scene is a cartridge in `DHS.gl.scenes` (`frag`, `layout(data, aspect)`, `labels`, `marks`); lay it out for
+  every shape (`DHS.gl.band(aspect)` is the shared data area: landscape, portrait, side) and report its data with
+  `marks` so the check can see text covering it. A new transition is a shader in
   `DHS.gl.transitions`. The comments at the top of `gl/scenes.js` and `gl/transitions.js` give the contract.
 - Before review, at both shapes: `node tools/essay-qa.js essay.html out-wide/ 1920 1080` and
   `node tools/essay-qa.js essay.html out-phone/ 390 844` (add `lang=es` as a fifth argument for another track).
   Each writes the stills and a pass/fail report: flashes, WCAG contrast, overlaps and cut-off words, the sound bed
-  starting, page errors. The bed's loudness: `node tools/render-bed.js bed.wav`, then
+  starting and its small-speaker check, text covering data marks, page errors. The bed's loudness:
+  `node tools/render-bed.js bed.wav` (prints the full-band and above-300-Hz loudness; within 6 dB passes), then
   `ffmpeg -nostats -i bed.wav -filter_complex ebur128=peak=true:framelog=quiet -f null -`.
 - EOMD's demo essay (`engine/essay-demo/`, built by `tools/build_essay_demo.py` into `players/essay-demo.html`) shows
   every part with placeholder words and made-up numbers, in English and a draft Spanish track.

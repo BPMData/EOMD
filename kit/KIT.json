@@ -1,9 +1,9 @@
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "AGPL-3.0-only",
   "files": {
-    "CHANGELOG.md": "5137734e41357c95bd43fc563c6947c70142f1b73da806eb92b8b97736b81121",
-    "README.md": "97a10c0a6a54474dbe9cbeb2e9fbf3b4d0193bfa95ce28ec0de4313d519453a7",
+    "CHANGELOG.md": "2db6b51215e85f2a8d910fa65c2512684e26bb3215e0445dec2b191f41dc117d",
+    "README.md": "e69c6331a950509c4a2b886dfbb71fd4e398959a617868a36b5b7cf362b63860",
     "audio/bed.js": "b698640a549df2e5939db03ecefa82e6a2f3e963ab64bb234c6358c35ae0c395",
     "audio/dsp.js": "0d12522bbf01dce3ac69b2cc76e8a677ab396d422afbe642a58d566873d2992e",
     "essay/beats.js": "70414f4cfbe753ba0bd8691c8e03c22beaf9282a475089ce0faac2ecab7d119c",
