@@ -4,18 +4,18 @@
   "files": {
     "CHANGELOG.md": "5137734e41357c95bd43fc563c6947c70142f1b73da806eb92b8b97736b81121",
     "README.md": "97a10c0a6a54474dbe9cbeb2e9fbf3b4d0193bfa95ce28ec0de4313d519453a7",
-    "audio/bed.js": "917d247b1fb6f6c95c9e868af37506843e8034350bc30e6d3aaa6bc79b252eee",
+    "audio/bed.js": "b698640a549df2e5939db03ecefa82e6a2f3e963ab64bb234c6358c35ae0c395",
     "audio/dsp.js": "0d12522bbf01dce3ac69b2cc76e8a677ab396d422afbe642a58d566873d2992e",
     "essay/beats.js": "70414f4cfbe753ba0bd8691c8e03c22beaf9282a475089ce0faac2ecab7d119c",
     "essay/player.js": "35c7d8c04efc39641bfb67e5b9d3f11fff6fe808c1174205c7ca094ab29b859b",
-    "essay/text.js": "9c6d4e8873c6ddafa7087b9306b3ca7429afe1a4723ae55b9b4f4a46041cbf43",
+    "essay/text.js": "d0a3431f92813d7fa134c4fa052f13da91742a88eef1dd5e0b76cbcf0f5f6580",
     "essay/track.js": "94b8c959f64b372c8e6566051aeec8bdb70cfce708498376929623a830fdbb5a",
     "fx/lens.js": "0eda5b4e85ea57131acdb7f90adb794744f29c29291e7cf5a03e8fbe0a41b674",
     "gl/gl.js": "2a939e8ac5e4b9fec4e19f97dc6cf5694dd2b4c9c5c6701926ae241a969a84f6",
     "gl/host.js": "9f44908e53d04407e35bc34ff085a3f24ebda82e09a95b60c5fc92c6321865b6",
     "gl/scenes.js": "e511a1aeb6f5a833fbfd958e07d2df2caef1fc6c3a25cc9c84ee590ef051f432",
     "gl/transitions.js": "66f9534be61589d62e150492234b9c9235ec75947deec7be5475bbc894047e92",
-    "tools/essay-qa.js": "20413267e79d67dca524d738abe06f34826ad5f9c0f7012f092ae2ecc3798018",
-    "tools/render-bed.js": "27c92fe07e4a0a5eb6a921e4e1ef32c637fcc5a829b68f23c284712598850d7a"
+    "tools/essay-qa.js": "b6e04757214f47c8de948c9cb4773e1796eb172216e4136b789582b5651c8e1d",
+    "tools/render-bed.js": "2b75eef55fdd052cb33ec7ddbdfa72e48331f86d4e7c418fa73a030658e78699"
   }
 }

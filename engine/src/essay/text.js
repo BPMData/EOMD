@@ -75,6 +75,15 @@
 .eo-src-site{font-size:.86em}
 .eo-src-note{display:block;margin-top:.15em}
 .eo-k-takeaway{font-family:var(--eo-display,inherit);font-size:clamp(26px,2.2vw + 2.2vmin,64px);line-height:1.2;font-weight:500}
+/* landscape screens 600 px tall or more (laptops at arm's length, TVs; not phones held sideways): labels, notes,
+   source lines and the sources list get a floor tied to the screen's height, so they read at 1366x768 and 1920x1080
+   (about 2.4% of the height for a label). Phone sizes don't change. */
+@media (orientation:landscape) and (min-height:600px){
+ .eo-lb{font-size:max(clamp(16px,.5vw + .9vmin,22px),2.4vh)}
+ .eo-lb.eo-k-value{font-size:max(clamp(18px,.7vw + 1vmin,26px),2.8vh)}
+ .eo-lb.eo-k-note{font-size:max(clamp(14px,.4vw + .8vmin,17px),2vh)}
+ .eo-k-source{font-size:max(clamp(16px,.6vw + .8vmin,20px),2.1vh)}
+ .eo-src{font-size:max(clamp(17px,.55vw + .9vmin,22px),2.6vh)}}
 /* portrait phones and tablets: corner positions go full width (the data band sits between them) */
 @media (orientation:portrait){.eo-text{--m:max(6vw,env(safe-area-inset-left));--mt:max(6vh,calc(env(safe-area-inset-top) + 66px));--mb:calc(max(4vh,env(safe-area-inset-bottom)) + 92px)}
  .eo-p-top-left,.eo-p-top-right,.eo-p-bottom-left,.eo-p-bottom-right{width:auto;left:var(--m);right:var(--m);text-align:left}
