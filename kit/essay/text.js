@@ -86,6 +86,11 @@
  .eo-lb.eo-k-note{font-size:max(clamp(14px,.4vw + .8vmin,17px),2vh)}
  .eo-k-source{font-size:max(clamp(16px,.6vw + .8vmin,20px),2.1vh)}
  .eo-src{font-size:max(clamp(17px,.55vw + .9vmin,22px),2.6vh)}}
+/* very wide screens (phones held sideways, ultrawide monitors; aspect 1.9 and up): the data takes the right 55%
+   (DHS.gl.band), so corner text stacks in a left column */
+@media (orientation:landscape) and (min-aspect-ratio:19/10){
+ .eo-p-top-left,.eo-p-top-right,.eo-p-bottom-left,.eo-p-bottom-right,.eo-p-lower-third{left:var(--m);right:auto;width:min(28em,40vw);text-align:left}
+ .eo-pos>.eo-g{padding:.6em 1em}}
 /* portrait phones and tablets: corner positions go full width (the data band sits between them) */
 @media (orientation:portrait){.eo-text{--m:max(6vw,env(safe-area-inset-left));--mt:max(6vh,calc(env(safe-area-inset-top) + 66px));--mb:calc(max(4vh,env(safe-area-inset-bottom)) + 92px)}
  .eo-p-top-left,.eo-p-top-right,.eo-p-bottom-left,.eo-p-bottom-right{width:auto;left:var(--m);right:var(--m);text-align:left}
@@ -330,7 +335,8 @@
         });
         return out;
       },
-      // problems a viewer would see: words or labels on top of each other, or cut off at the screen's edge
+      // problems a viewer would see: words or labels on top of each other, cut off at the screen's edge, or text
+      // panels covering the scene's data marks (DHS.gl.sceneMarks)
       layoutCheck() {
         const rootR = layer.getBoundingClientRect(),
           out = [];
@@ -338,12 +344,44 @@
         shown.forEach((i) => {
           scenes[i].groups.forEach((gr) => {
             if (+gr.last > 0.5)
-              items.push({ key: i + ':' + gr.beat + ':' + gr.pos, text: gr.text, r: gr.g.getBoundingClientRect() });
+              items.push({
+                key: i + ':' + gr.beat + ':' + gr.pos,
+                text: gr.text,
+                r: gr.g.getBoundingClientRect(),
+                scene: i,
+              });
           });
           scenes[i].labels.forEach((lb, k) => {
             if (lb.el.style.display !== 'none' && +lb.last > 0.5)
               items.push({ key: i + ':label:' + k, text: lb.txt, r: lb.el.getBoundingClientRect(), label: true });
           });
+        });
+        // text panels over the scene's data marks (bars, dots, circles): none may be hidden
+        const W0 = rootR.width,
+          H0 = rootR.height,
+          asp = W0 / H0;
+        shown.forEach((i) => {
+          const marks = DHS.gl && DHS.gl.sceneMarks ? DHS.gl.sceneMarks(essay.scenes[i], asp) : [];
+          const px = (x) => rootR.left + (x / asp + 0.5) * W0,
+            py = (y) => rootR.top + (0.5 - y) * H0;
+          items
+            .filter((it) => !it.label && it.scene === i)
+            .forEach((it) => {
+              const r = { left: it.r.left + 6, right: it.r.right - 6, top: it.r.top + 6, bottom: it.r.bottom - 6 };
+              const hit = marks.some((m) => {
+                if (m.cx != null) {
+                  // circle against rectangle: the rectangle's nearest point to the centre
+                  const cx = px(m.cx),
+                    cy = py(m.cy),
+                    rr = m.r * H0;
+                  const nx = Math.max(r.left, Math.min(cx, r.right)),
+                    ny = Math.max(r.top, Math.min(cy, r.bottom));
+                  return (nx - cx) ** 2 + (ny - cy) ** 2 < rr * rr;
+                }
+                return r.left < px(m.r) && px(m.l) < r.right && r.top < py(m.b) && py(m.t) < r.bottom;
+              });
+              if (hit) out.push({ problem: 'covers data', a: it.text });
+            });
         });
         // groups have padding round their words: shrink them a little so touching patches aren't counted
         const pad = (r, p) => ({ left: r.left + p, right: r.right - p, top: r.top + p, bottom: r.bottom - p });

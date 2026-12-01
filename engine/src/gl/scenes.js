@@ -9,6 +9,7 @@
                 uP[8] (each beat's eased progress), uG (progress of the beat that grows the data: data.grow,
                 default 0), uF (x: the index brought forward, y: how far), uD[16] (vec4 data from layout), uN
     layout(data, aspect) -> { d: Float32Array(64), n }     pure: the same data always gives the same shapes
+    marks(data, L) -> [{ l, r, t, b } | { cx, cy, r }]   where the data is drawn at full size (no text may cover it)
     labels(data, L, v, aspect) -> [{ x, y, text, kind, align, alpha }]   in the same units as p
 
    Honest charts: bars start at zero and their height is linear in the value; areas are proportional to the value
@@ -67,12 +68,17 @@ vec3 backdrop(vec2 p,vec3 tint){vec2 q=p-vec2(-.15,.22);float pool=exp(-dot(q,q)
     labels: () => [],
   };
 
-  // Where the data goes, in screen units, leaving room for the words: in landscape the middle-lower band (words sit
-  // in the corners above it); in portrait a band across the middle (words go full width above and below it).
+  // Where the data goes, in screen units, leaving room for the words (DHS.essayText puts them to match):
+  //   landscape: the middle-lower band; words sit in the corners above it
+  //   portrait (aspect < 1): a band across the middle; words go full width above and below it
+  //   side (aspect >= 1.9: phones held sideways, ultrawide screens): the right 55%; words stack in a left column
+  // essay-qa checks that no text panel covers the data (DHS.gl.sceneMarks).
   const band = (aspect) =>
     aspect < 1
-      ? { l: -aspect * 0.43, r: aspect * 0.43, t: 0.17, b: -0.22, portrait: true }
-      : { l: -Math.min(aspect * 0.39, 0.75), r: Math.min(aspect * 0.39, 0.75), t: 0.2, b: -0.3, portrait: false };
+      ? { l: -aspect * 0.43, r: aspect * 0.43, t: 0.17, b: -0.1, portrait: true }
+      : aspect >= 1.9
+        ? { l: -aspect / 2 + aspect * 0.47, r: aspect / 2 - aspect * 0.04, t: 0.34, b: -0.28, side: true }
+        : { l: -Math.min(aspect * 0.39, 0.75), r: Math.min(aspect * 0.39, 0.75), t: 0.14, b: -0.3 };
   GL.band = band;
   const frac = (v, max) => (v == null || !isFinite(v) ? 0 : Math.max(0, v) / max);
   const finite = (v) => v.filter((x) => x != null && isFinite(x));
@@ -129,6 +135,15 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
       pos.forEach((x, i) => d.set([x, frac(v[i], max), 0, 0], 4 * (2 + i)));
       return { d, n, pos, base, H, hw, max, horiz };
     },
+    // every bar at full size (text must not cover where a bar will be, not just where it is now)
+    marks(data, L) {
+      return L.pos.map((x, i) => {
+        const h = L.H * frac(data.values[i], L.max);
+        return L.horiz
+          ? { l: L.base, r: L.base + h, t: -x + L.hw, b: -x - L.hw }
+          : { l: x - L.hw, r: x + L.hw, t: L.base + h, b: L.base };
+      });
+    },
     labels(data, L, v, aspect) {
       const out = [];
       L.pos.forEach((x, i) => {
@@ -169,8 +184,8 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
   };
 
   // one dot per unit, filling row by row at a steady pace. data: { count, cols, grow, note, box, boxPortrait }
-  // box: [left, top, right, bottom] as fractions of the screen (default: the data band). cols: columns in landscape
-  // (portrait, or no cols: chosen so the dots fill the box).
+  // box / boxPortrait / boxSide: [left, top, right, bottom] as fractions of the screen for each layout (default: the
+  // data band). cols: columns in the landscape layout (otherwise chosen so the dots fill the box).
   S.tally = {
     frag:
       STAG +
@@ -186,7 +201,7 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
     layout(data, aspect) {
       const N = Math.max(0, Math.floor(data.count || 0)),
         B = band(aspect);
-      const bx = (B.portrait ? data.boxPortrait : data.box) || [
+      const bx = (B.portrait ? data.boxPortrait : B.side ? data.boxSide : data.box) || [
         B.l / aspect + 0.5,
         0.5 - B.t,
         B.r / aspect + 0.5,
@@ -198,14 +213,25 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
         B0 = 0.5 - bx[3];
       const cols = Math.max(
           1,
-          !B.portrait && data.cols ? data.cols : Math.round(Math.sqrt((N * (R0 - L0)) / (T0 - B0)))
+          !B.portrait && !B.side && data.cols ? data.cols : Math.round(Math.sqrt((N * (R0 - L0)) / (T0 - B0)))
         ),
         rows = Math.max(1, Math.ceil(N / cols));
       const s = Math.min((R0 - L0) / cols, (T0 - B0) / rows);
       const d = new Float32Array(64);
+      const x0 = (L0 + R0 - cols * s) / 2,
+        y0 = (T0 + B0 + rows * s) / 2;
       d.set([N, cols, s, 0], 0);
-      d.set([(L0 + R0 - cols * s) / 2, (T0 + B0 + rows * s) / 2, rows, 0], 4);
-      return { d, n: N };
+      d.set([x0, y0, rows, 0], 4);
+      return { d, n: N, x0, y0, cols, rows, s, N };
+    },
+    // the dots: full rows, and the last (partly filled) row
+    marks(data, L) {
+      const full = Math.floor(L.N / L.cols),
+        rest = L.N - full * L.cols,
+        out = [];
+      if (full) out.push({ l: L.x0, r: L.x0 + L.cols * L.s, t: L.y0, b: L.y0 - full * L.s });
+      if (rest) out.push({ l: L.x0, r: L.x0 + rest * L.s, t: L.y0 - full * L.s, b: L.y0 - (full + 1) * L.s });
+      return out;
     },
     labels: (data, L, v, aspect) => note(data, aspect),
   };
@@ -253,7 +279,7 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
       } else {
         fit('x', (B.r - B.l) * 1.05, B.t - B.b);
         const width = rs.reduce((a, r) => a + 2 * r, 0) + gap * (n - 1);
-        let x = -width / 2;
+        let x = (B.l + B.r) / 2 - width / 2;
         rs.forEach((r, i) => {
           xs.push(x + r);
           ys.push(B.b + 0.06 + r);
@@ -263,6 +289,7 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
       }
       return { d, n, xs, ys, rs, B };
     },
+    marks: (data, L) => L.xs.map((x, i) => ({ cx: x, cy: L.ys[i], r: L.rs[i] })).filter((m) => m.r > 0),
     labels(data, L, v, aspect) {
       const out = [];
       L.xs.forEach((x, i) => {
@@ -306,7 +333,7 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
       // sizes in drawing order: biggest first, so each smaller circle sits in front
       const order = v.map((x, i) => i).sort((a, b) => frac(v[b], vmax) - frac(v[a], vmax));
       const R = Math.min((B.t - B.b) / 2, (B.r - B.l) / 2) * 0.95,
-        cx = 0,
+        cx = (B.l + B.r) / 2, // the middle of the data band (off-centre in the side layout)
         d = new Float32Array(64);
       d.set([B.b, 0, 0, 0], 0);
       const rs = v.map((x) => R * Math.sqrt(frac(x, vmax)));
@@ -314,6 +341,7 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
       // GLSL draws in order; values reordered, so keep the map for labels
       return { d, n, rs, order, base: B.b, cx };
     },
+    marks: (data, L) => L.rs.filter((r) => r > 0).map((r) => ({ cx: L.cx, cy: L.base + r, r })),
     labels(data, L, v, aspect) {
       const out = [];
       L.order.forEach((i, k) => {
@@ -349,6 +377,13 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
       if (b.focus != null && (p[j] || 0) > 0) f = [b.focus, p[j]];
     });
     return { g: p[data.grow || 0] || 0, f };
+  };
+  // where a scene draws its data, at full size, in screen units: rectangles { l, r, t, b } or circles { cx, cy, r }.
+  // Text panels must not cover these (essay-qa checks it): in a sourced essay each mark can stand for people.
+  GL.sceneMarks = (spec, aspect) => {
+    const def = S[spec.scene] || S.plain,
+      data = spec.data || {};
+    return def.marks ? def.marks(data, def.layout(data, aspect)) : [];
   };
   // labels for a scene spec at this beat state (no GL needed)
   GL.sceneLabels = (spec, p, aspect) => {
