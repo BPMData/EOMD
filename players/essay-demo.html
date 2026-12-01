@@ -1074,6 +1074,7 @@
    (BS.1770 integrated, LUFS) and true-peak limited (default ceiling -1.5 dBTP). Same seed and knobs, same samples.
 
    const out = DHS.dsp.drain(DHS.bed.steps(knobs));     // { L, R, sr, seconds, lufs, truePeakDb, gainDb }
+   result.smallSpeakerLufs: loudness above 300 Hz (what a phone or laptop speaker plays); keep it within ~6 dB of lufs
    DHS.bed.renderAsync(knobs).then(...)                  // in a worker; or in ~8 ms slices on the main thread
    const sound = DHS.bed.sound(knobs);                   // the essay player's sound hook (DHS.essay.mount opts.sound)
      sound.prepare()            starts rendering now (the player calls it when it mounts)
@@ -1085,20 +1086,51 @@
   'use strict';
   const DHS = (G.DHS = G.DHS || {});
 
+  // The character (Bryan): "music that sounds the way the Memorial to the Murdered Jews of Europe in Berlin looks":
+  // austere, grey, even, slowly shifting, no melody, nothing that swells into drama. So: a fixed open chord (fifths
+  // and a ninth, no third), every tone held the whole time, levels and overtones drifting a little and against each
+  // other so the total stays even. It is made for small speakers first: the body sits in about 250 Hz to 2 kHz.
   const DEFAULTS = {
     seed: 7,
     seconds: 30, // loop length
     sr: 48000,
-    root: 38, // MIDI note of the lowest tone (38 = D2)
-    chord: [0, 7, 12, 19], // semitones above the root
-    lufs: -36, // integrated loudness target: near silence on laptop and phone speakers; the brief can change it
+    root: 62, // MIDI note of the lowest body tone (62 = D4, 294 Hz): where phone and laptop speakers play
+    chord: [0, 7, 12, 14, 19], // semitones above the root: D4 A4 D5 E5 A5
+    partials: [1, 0.32, 0.16, 0.07, 0.035], // levels of each tone's harmonics 1..5 (soft overtones, a grey tone)
+    shift: 0.3, // how far tone levels and overtones drift (0 = still; small keeps it even)
+    low: 0.35, // optional weight: the root two octaves down (D2) for headphones; never carries the sound; 0 = off
+    air: 0.3, // breath of band-passed noise around 1-3 kHz (0 = none)
+    brightness: 3600, // lowpass on the tones, Hz
+    lufs: -28, // integrated loudness target: quiet, under the words, but audible on small speakers
     ceiling: -1.5, // true-peak ceiling, dBTP
-    air: 0.25, // filtered-noise level relative to the tones (0 = none)
-    brightness: 700, // lowpass on the tones and air, Hz
-    room: 0.35, // reverb send
+    room: 0.3, // reverb send
     fade: 4, // seconds of fade in when sound starts
     measure: false, // true: also measure the exact true peak (slow; tools/render-bed.js sets it for the ffmpeg check)
   };
+
+  // a sine from a table (fast, and the same in the page, the worker and Node)
+  const TBL = 4096,
+    SIN = new Float32Array(TBL + 1);
+  for (let i = 0; i <= TBL; i++) SIN[i] = Math.sin((2 * Math.PI * i) / TBL);
+  const sinT = (ph) => {
+    const x = (ph - Math.floor(ph)) * TBL,
+      i = x | 0;
+    return SIN[i] + (SIN[i + 1] - SIN[i]) * (x - i);
+  };
+
+  // Small-speaker check: loudness of what a phone or laptop speaker can play (above 300 Hz, 4th-order highpass)
+  // next to the full-band loudness. Within about 6 dB means the bed doesn't live only in the bass.
+  function* smallSpeaker(bus, sr) {
+    const P = DHS.dsp;
+    const hp = yield* P.steps.circular(bus, () => {
+      const a = P.rbjHighpass(300, 0.7071, sr),
+        b = P.rbjHighpass(300, 0.7071, sr),
+        c = P.rbjHighpass(300, 0.7071, sr),
+        d = P.rbjHighpass(300, 0.7071, sr);
+      return (l, r) => [b(a(l)), d(c(r))];
+    });
+    return yield* P.steps.lufs(hp, sr);
+  }
 
   function* steps(knobs = {}) {
     const P = DHS.dsp,
@@ -1109,46 +1141,64 @@
       TAU = Math.PI * 2;
     const rnd = P.rng(k.seed);
     const bus = P.bus(N);
-    // tones: each a pair of sines a whole number of cycles apart over the loop (a slow beating), with a soft
-    // second harmonic, swelling at 1 or 2 cycles a loop
+    // whole cycles in the loop, so nothing jumps at the loop point
     const cyc = (f) => Math.max(1, Math.round(f * L)) / L;
-    for (let v = 0; v < k.chord.length; v++) {
+    const n = k.chord.length;
+    for (let v = 0; v < n; v++) {
       const f = cyc(P.mtof(k.root + k.chord[v])),
-        f2 = f + (1 + v) / L,
-        sw = 1 + (v % 2),
+        beat = (1 + v) / L, // a second copy this far above: a very slow grey beating, no vibrato
         ph = (rnd() + 1) * Math.PI,
-        amp = 0.25 / (1 + v * 0.6),
-        pan = v % 2 ? 0.35 : -0.35;
+        drift = ((v + 0.5) / n) * 2 * Math.PI, // phases spread round the circle: as one tone fades, another rises
+        amp = 0.22 / (1 + v * 0.35),
+        pan = ((v % 2 ? 1 : -1) * (0.15 + 0.1 * v)) / 1.5;
+      const hs = k.partials.map((w, h) => ({ w, f: cyc(f * (h + 1)), ph: rnd() }));
       const buf = new Float32Array(N);
       for (let i = 0; i < N; i++) {
-        const t = i / sr;
-        const s = Math.sin(TAU * f * t) + 0.7 * Math.sin(TAU * f2 * t + ph) + 0.12 * Math.sin(TAU * 2 * f * t);
-        buf[i] = s * amp * (0.55 + 0.45 * Math.sin((TAU * sw * t) / L + ph));
+        const t = i / sr,
+          u = t / L;
+        // the change is mostly in the overtones (the grey shifts); levels drift by at most shift/2 (about 1.5 dB)
+        const lv = 1 - k.shift * 0.25 * (1 - Math.cos(2 * Math.PI * u + drift));
+        const tone = 1 + k.shift * Math.sin(2 * Math.PI * 2 * u + drift + ph);
+        let x = 0.2 * sinT((f + beat) * t + ph); // faint, so the beating shimmers instead of swelling
+        for (let h = 0; h < hs.length; h++) x += hs[h].w * (h ? tone : 1) * sinT(hs[h].f * t + hs[h].ph);
+        buf[i] = x * amp * lv;
         if ((i & 32767) === 32767) yield;
       }
       P.write(bus, buf, 0, 1, pan);
     }
-    // air: noise, lowpassed (circular, so its filter state is continuous across the loop)
+    // the optional low layer: weight on headphones, far below the body's level on small speakers
+    if (k.low > 0) {
+      const f = cyc(P.mtof(k.root - 24)),
+        buf = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        const t = i / sr;
+        buf[i] = k.low * 0.22 * (sinT(f * t) + 0.25 * sinT(2 * f * t));
+        if ((i & 32767) === 32767) yield;
+      }
+      P.write(bus, buf, 0, 1, 0);
+    }
+    // tone colour
+    const body = yield* P.steps.circular(bus, () => {
+      const a = P.svf(),
+        b = P.svf();
+      return (l, r) => [a(l, k.brightness, 0.5, sr), b(r, k.brightness, 0.5, sr)];
+    });
+    // air: noise band-passed round 1.8 kHz (circular, so its filter state is continuous across the loop)
     if (k.air > 0) {
       const air = P.bus(N);
       for (let i = 0; i < N; i++) {
-        air.L[i] = rnd() * k.air * 0.2;
-        air.R[i] = rnd() * k.air * 0.2;
+        air.L[i] = rnd() * k.air * 0.25;
+        air.R[i] = rnd() * k.air * 0.25;
       }
       yield;
       const f = yield* P.steps.circular(air, () => {
         const a = P.svf(),
           b = P.svf();
-        return (l, r) => [a(l, k.brightness * 0.6, 0.6, sr), b(r, k.brightness * 0.6, 0.6, sr)];
+        return (l, r) => [a(l, 1800, 0.55, sr, 'bp'), b(r, 1800, 0.55, sr, 'bp')];
       });
-      P.mixInto(bus, f);
+      P.mixInto(body, f);
     }
-    // tone colour, then the room
-    let out = yield* P.steps.circular(bus, () => {
-      const a = P.svf(),
-        b = P.svf();
-      return (l, r) => [a(l, k.brightness, 0.5, sr), b(r, k.brightness, 0.5, sr)];
-    });
+    let out = body;
     if (k.room > 0) {
       const wet = yield* P.steps.circular(out, P.reverb({ sr, size: 0.86, damp: 0.5, lp: k.brightness * 3 }));
       P.mixInto(out, wet, k.room * 2.5);
@@ -1177,6 +1227,7 @@
       sr,
       seconds: L,
       lufs: yield* P.steps.lufs(out, sr), // measured again after the gain (and the limiter, if it ran)
+      smallSpeakerLufs: yield* smallSpeaker(out, sr),
       samplePeakDb: P.todb(peak),
       truePeakDb: k.measure ? P.todb(P.truePeak(out)) : null,
       limited,
@@ -1920,6 +1971,7 @@ vec3 studio(vec3 n,vec3 base){
                 uP[8] (each beat's eased progress), uG (progress of the beat that grows the data: data.grow,
                 default 0), uF (x: the index brought forward, y: how far), uD[16] (vec4 data from layout), uN
     layout(data, aspect) -> { d: Float32Array(64), n }     pure: the same data always gives the same shapes
+    marks(data, L) -> [{ l, r, t, b } | { cx, cy, r }]   where the data is drawn at full size (no text may cover it)
     labels(data, L, v, aspect) -> [{ x, y, text, kind, align, alpha }]   in the same units as p
 
    Honest charts: bars start at zero and their height is linear in the value; areas are proportional to the value
@@ -1978,12 +2030,17 @@ vec3 backdrop(vec2 p,vec3 tint){vec2 q=p-vec2(-.15,.22);float pool=exp(-dot(q,q)
     labels: () => [],
   };
 
-  // Where the data goes, in screen units, leaving room for the words: in landscape the middle-lower band (words sit
-  // in the corners above it); in portrait a band across the middle (words go full width above and below it).
+  // Where the data goes, in screen units, leaving room for the words (DHS.essayText puts them to match):
+  //   landscape: the middle-lower band; words sit in the corners above it
+  //   portrait (aspect < 1): a band across the middle; words go full width above and below it
+  //   side (aspect >= 1.9: phones held sideways, ultrawide screens): the right 55%; words stack in a left column
+  // essay-qa checks that no text panel covers the data (DHS.gl.sceneMarks).
   const band = (aspect) =>
     aspect < 1
-      ? { l: -aspect * 0.43, r: aspect * 0.43, t: 0.17, b: -0.22, portrait: true }
-      : { l: -Math.min(aspect * 0.39, 0.75), r: Math.min(aspect * 0.39, 0.75), t: 0.2, b: -0.3, portrait: false };
+      ? { l: -aspect * 0.43, r: aspect * 0.43, t: 0.17, b: -0.1, portrait: true }
+      : aspect >= 1.9
+        ? { l: -aspect / 2 + aspect * 0.47, r: aspect / 2 - aspect * 0.04, t: 0.34, b: -0.28, side: true }
+        : { l: -Math.min(aspect * 0.39, 0.75), r: Math.min(aspect * 0.39, 0.75), t: 0.14, b: -0.3 };
   GL.band = band;
   const frac = (v, max) => (v == null || !isFinite(v) ? 0 : Math.max(0, v) / max);
   const finite = (v) => v.filter((x) => x != null && isFinite(x));
@@ -2040,6 +2097,15 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
       pos.forEach((x, i) => d.set([x, frac(v[i], max), 0, 0], 4 * (2 + i)));
       return { d, n, pos, base, H, hw, max, horiz };
     },
+    // every bar at full size (text must not cover where a bar will be, not just where it is now)
+    marks(data, L) {
+      return L.pos.map((x, i) => {
+        const h = L.H * frac(data.values[i], L.max);
+        return L.horiz
+          ? { l: L.base, r: L.base + h, t: -x + L.hw, b: -x - L.hw }
+          : { l: x - L.hw, r: x + L.hw, t: L.base + h, b: L.base };
+      });
+    },
     labels(data, L, v, aspect) {
       const out = [];
       L.pos.forEach((x, i) => {
@@ -2080,8 +2146,8 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
   };
 
   // one dot per unit, filling row by row at a steady pace. data: { count, cols, grow, note, box, boxPortrait }
-  // box: [left, top, right, bottom] as fractions of the screen (default: the data band). cols: columns in landscape
-  // (portrait, or no cols: chosen so the dots fill the box).
+  // box / boxPortrait / boxSide: [left, top, right, bottom] as fractions of the screen for each layout (default: the
+  // data band). cols: columns in the landscape layout (otherwise chosen so the dots fill the box).
   S.tally = {
     frag:
       STAG +
@@ -2097,7 +2163,7 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
     layout(data, aspect) {
       const N = Math.max(0, Math.floor(data.count || 0)),
         B = band(aspect);
-      const bx = (B.portrait ? data.boxPortrait : data.box) || [
+      const bx = (B.portrait ? data.boxPortrait : B.side ? data.boxSide : data.box) || [
         B.l / aspect + 0.5,
         0.5 - B.t,
         B.r / aspect + 0.5,
@@ -2109,14 +2175,25 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
         B0 = 0.5 - bx[3];
       const cols = Math.max(
           1,
-          !B.portrait && data.cols ? data.cols : Math.round(Math.sqrt((N * (R0 - L0)) / (T0 - B0)))
+          !B.portrait && !B.side && data.cols ? data.cols : Math.round(Math.sqrt((N * (R0 - L0)) / (T0 - B0)))
         ),
         rows = Math.max(1, Math.ceil(N / cols));
       const s = Math.min((R0 - L0) / cols, (T0 - B0) / rows);
       const d = new Float32Array(64);
+      const x0 = (L0 + R0 - cols * s) / 2,
+        y0 = (T0 + B0 + rows * s) / 2;
       d.set([N, cols, s, 0], 0);
-      d.set([(L0 + R0 - cols * s) / 2, (T0 + B0 + rows * s) / 2, rows, 0], 4);
-      return { d, n: N };
+      d.set([x0, y0, rows, 0], 4);
+      return { d, n: N, x0, y0, cols, rows, s, N };
+    },
+    // the dots: full rows, and the last (partly filled) row
+    marks(data, L) {
+      const full = Math.floor(L.N / L.cols),
+        rest = L.N - full * L.cols,
+        out = [];
+      if (full) out.push({ l: L.x0, r: L.x0 + L.cols * L.s, t: L.y0, b: L.y0 - full * L.s });
+      if (rest) out.push({ l: L.x0, r: L.x0 + rest * L.s, t: L.y0 - full * L.s, b: L.y0 - (full + 1) * L.s });
+      return out;
     },
     labels: (data, L, v, aspect) => note(data, aspect),
   };
@@ -2164,7 +2241,7 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
       } else {
         fit('x', (B.r - B.l) * 1.05, B.t - B.b);
         const width = rs.reduce((a, r) => a + 2 * r, 0) + gap * (n - 1);
-        let x = -width / 2;
+        let x = (B.l + B.r) / 2 - width / 2;
         rs.forEach((r, i) => {
           xs.push(x + r);
           ys.push(B.b + 0.06 + r);
@@ -2174,6 +2251,7 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
       }
       return { d, n, xs, ys, rs, B };
     },
+    marks: (data, L) => L.xs.map((x, i) => ({ cx: x, cy: L.ys[i], r: L.rs[i] })).filter((m) => m.r > 0),
     labels(data, L, v, aspect) {
       const out = [];
       L.xs.forEach((x, i) => {
@@ -2217,7 +2295,7 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
       // sizes in drawing order: biggest first, so each smaller circle sits in front
       const order = v.map((x, i) => i).sort((a, b) => frac(v[b], vmax) - frac(v[a], vmax));
       const R = Math.min((B.t - B.b) / 2, (B.r - B.l) / 2) * 0.95,
-        cx = 0,
+        cx = (B.l + B.r) / 2, // the middle of the data band (off-centre in the side layout)
         d = new Float32Array(64);
       d.set([B.b, 0, 0, 0], 0);
       const rs = v.map((x) => R * Math.sqrt(frac(x, vmax)));
@@ -2225,6 +2303,7 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
       // GLSL draws in order; values reordered, so keep the map for labels
       return { d, n, rs, order, base: B.b, cx };
     },
+    marks: (data, L) => L.rs.filter((r) => r > 0).map((r) => ({ cx: L.cx, cy: L.base + r, r })),
     labels(data, L, v, aspect) {
       const out = [];
       L.order.forEach((i, k) => {
@@ -2260,6 +2339,13 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
       if (b.focus != null && (p[j] || 0) > 0) f = [b.focus, p[j]];
     });
     return { g: p[data.grow || 0] || 0, f };
+  };
+  // where a scene draws its data, at full size, in screen units: rectangles { l, r, t, b } or circles { cx, cy, r }.
+  // Text panels must not cover these (essay-qa checks it): in a sourced essay each mark can stand for people.
+  GL.sceneMarks = (spec, aspect) => {
+    const def = S[spec.scene] || S.plain,
+      data = spec.data || {};
+    return def.marks ? def.marks(data, def.layout(data, aspect)) : [];
   };
   // labels for a scene spec at this beat state (no GL needed)
   GL.sceneLabels = (spec, p, aspect) => {
@@ -2589,6 +2675,20 @@ precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSe
 .eo-src-site{font-size:.86em}
 .eo-src-note{display:block;margin-top:.15em}
 .eo-k-takeaway{font-family:var(--eo-display,inherit);font-size:clamp(26px,2.2vw + 2.2vmin,64px);line-height:1.2;font-weight:500}
+/* landscape screens 600 px tall or more (laptops at arm's length, TVs; not phones held sideways): labels, notes,
+   source lines and the sources list get a floor tied to the screen's height, so they read at 1366x768 and 1920x1080
+   (about 2.4% of the height for a label). Phone sizes don't change. */
+@media (orientation:landscape) and (min-height:600px){
+ .eo-lb{font-size:max(clamp(16px,.5vw + .9vmin,22px),2.4vh)}
+ .eo-lb.eo-k-value{font-size:max(clamp(18px,.7vw + 1vmin,26px),2.8vh)}
+ .eo-lb.eo-k-note{font-size:max(clamp(14px,.4vw + .8vmin,17px),2vh)}
+ .eo-k-source{font-size:max(clamp(16px,.6vw + .8vmin,20px),2.1vh)}
+ .eo-src{font-size:max(clamp(17px,.55vw + .9vmin,22px),2.6vh)}}
+/* very wide screens (phones held sideways, ultrawide monitors; aspect 1.9 and up): the data takes the right 55%
+   (DHS.gl.band), so corner text stacks in a left column */
+@media (orientation:landscape) and (min-aspect-ratio:19/10){
+ .eo-p-top-left,.eo-p-top-right,.eo-p-bottom-left,.eo-p-bottom-right,.eo-p-lower-third{left:var(--m);right:auto;width:min(28em,40vw);text-align:left}
+ .eo-pos>.eo-g{padding:.6em 1em}}
 /* portrait phones and tablets: corner positions go full width (the data band sits between them) */
 @media (orientation:portrait){.eo-text{--m:max(6vw,env(safe-area-inset-left));--mt:max(6vh,calc(env(safe-area-inset-top) + 66px));--mb:calc(max(4vh,env(safe-area-inset-bottom)) + 92px)}
  .eo-p-top-left,.eo-p-top-right,.eo-p-bottom-left,.eo-p-bottom-right{width:auto;left:var(--m);right:var(--m);text-align:left}
@@ -2833,7 +2933,8 @@ precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSe
         });
         return out;
       },
-      // problems a viewer would see: words or labels on top of each other, or cut off at the screen's edge
+      // problems a viewer would see: words or labels on top of each other, cut off at the screen's edge, or text
+      // panels covering the scene's data marks (DHS.gl.sceneMarks)
       layoutCheck() {
         const rootR = layer.getBoundingClientRect(),
           out = [];
@@ -2841,12 +2942,44 @@ precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSe
         shown.forEach((i) => {
           scenes[i].groups.forEach((gr) => {
             if (+gr.last > 0.5)
-              items.push({ key: i + ':' + gr.beat + ':' + gr.pos, text: gr.text, r: gr.g.getBoundingClientRect() });
+              items.push({
+                key: i + ':' + gr.beat + ':' + gr.pos,
+                text: gr.text,
+                r: gr.g.getBoundingClientRect(),
+                scene: i,
+              });
           });
           scenes[i].labels.forEach((lb, k) => {
             if (lb.el.style.display !== 'none' && +lb.last > 0.5)
               items.push({ key: i + ':label:' + k, text: lb.txt, r: lb.el.getBoundingClientRect(), label: true });
           });
+        });
+        // text panels over the scene's data marks (bars, dots, circles): none may be hidden
+        const W0 = rootR.width,
+          H0 = rootR.height,
+          asp = W0 / H0;
+        shown.forEach((i) => {
+          const marks = DHS.gl && DHS.gl.sceneMarks ? DHS.gl.sceneMarks(essay.scenes[i], asp) : [];
+          const px = (x) => rootR.left + (x / asp + 0.5) * W0,
+            py = (y) => rootR.top + (0.5 - y) * H0;
+          items
+            .filter((it) => !it.label && it.scene === i)
+            .forEach((it) => {
+              const r = { left: it.r.left + 6, right: it.r.right - 6, top: it.r.top + 6, bottom: it.r.bottom - 6 };
+              const hit = marks.some((m) => {
+                if (m.cx != null) {
+                  // circle against rectangle: the rectangle's nearest point to the centre
+                  const cx = px(m.cx),
+                    cy = py(m.cy),
+                    rr = m.r * H0;
+                  const nx = Math.max(r.left, Math.min(cx, r.right)),
+                    ny = Math.max(r.top, Math.min(cy, r.bottom));
+                  return (nx - cx) ** 2 + (ny - cy) ** 2 < rr * rr;
+                }
+                return r.left < px(m.r) && px(m.l) < r.right && r.top < py(m.b) && py(m.t) < r.bottom;
+              });
+              if (hit) out.push({ problem: 'covers data', a: it.text });
+            });
         });
         // groups have padding round their words: shrink them a little so touching patches aren't counted
         const pad = (r, p) => ({ left: r.left + p, right: r.right - p, top: r.top + p, bottom: r.bottom - p });
@@ -3495,7 +3628,15 @@ precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSe
         if (help.hidden && st.started) root.classList.add('eo-idle');
       }, 3000);
     };
-    root.addEventListener('mousemove', wake);
+    // only a real move wakes the controls (browsers send a mousemove when the page changes under a still pointer)
+    let mx = null,
+      my = null;
+    root.addEventListener('mousemove', (e) => {
+      const moved = mx != null && Math.abs(e.clientX - mx) + Math.abs(e.clientY - my) > 2;
+      mx = e.clientX;
+      my = e.clientY;
+      if (moved) wake();
+    });
     const inUI = (e) => e.target.closest && e.target.closest('.eo-ui,.eo-help,.eo-start,.eo-pp,a,select');
     root.addEventListener('click', (e) => {
       if (!st.started || inUI(e) || e.pointerType === 'touch') return;
@@ -3733,7 +3874,7 @@ const ROWS = [
 const ESSAY = {
   lang: 'en',
   lens: { bloom: 0.12, threshold: 0.85, streak: 0, fringe: 0.3, vignette: 0.28, grain: 0.015, tone: 'none' },
-  sound: { bed: { seed: 7, lufs: -36 } },
+  sound: { bed: { seed: 7 } }, // the default bed: -28 LUFS, body in 250 Hz-2 kHz so small speakers play it
   // a scene template: each data row becomes a short run of scenes (its words: track text "country#1", "country#2")
   templates: {
     country: {

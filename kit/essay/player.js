@@ -551,7 +551,15 @@
         if (help.hidden && st.started) root.classList.add('eo-idle');
       }, 3000);
     };
-    root.addEventListener('mousemove', wake);
+    // only a real move wakes the controls (browsers send a mousemove when the page changes under a still pointer)
+    let mx = null,
+      my = null;
+    root.addEventListener('mousemove', (e) => {
+      const moved = mx != null && Math.abs(e.clientX - mx) + Math.abs(e.clientY - my) > 2;
+      mx = e.clientX;
+      my = e.clientY;
+      if (moved) wake();
+    });
     const inUI = (e) => e.target.closest && e.target.closest('.eo-ui,.eo-help,.eo-start,.eo-pp,a,select');
     root.addEventListener('click', (e) => {
       if (!st.started || inUI(e) || e.pointerType === 'touch') return;

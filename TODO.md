@@ -21,7 +21,11 @@ texture (§1), six transitions (§1), HTML text over the picture (§3), and a de
 viewers' own laptops, tablets and phones): portrait layouts for every scene and text position (QA at 390×844 and
 1920×1080), plays by itself with an always-visible pause button (Space), words as per-language JSON tracks with
 holds per language (`engine/src/essay/track.js`), data-row scene templates and the `nested` scene, one quiet drone
-bed (`engine/src/audio/bed.js`, −36 LUFS, ffmpeg-checked), a sources chapter with working links, and a takeaway.
+bed (`engine/src/audio/bed.js`, ffmpeg-checked), a sources chapter with working links, and a takeaway.
+
+**Kit v0.4.0 (Dec 1, 2026): fixes from ProofEr's review.** The bed moved up into what small speakers play (−28 LUFS,
+small-speaker check), small type got bigger on laptops, and text can no longer cover data marks (checked; a side
+layout for phones held sideways).
 
 **Next, in order** (not started):
 1. **GPU letter-by-letter type** (§3).

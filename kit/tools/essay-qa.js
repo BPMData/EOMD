@@ -147,6 +147,7 @@ const fs = require('fs');
         lufs: r ? +r.lufs.toFixed(2) : null,
         samplePeakDb: r ? +r.samplePeakDb.toFixed(2) : null,
         via: r ? r.via : null,
+        smallSpeakerLufs: r && r.smallSpeakerLufs != null ? +r.smallSpeakerLufs.toFixed(2) : null,
         seconds: r ? r.seconds : null,
       };
     });
@@ -162,6 +163,14 @@ const fs = require('fs');
     )
   );
   if (report.sound && report.sound.status !== 'playing') bad.push('sound: ' + report.sound.status);
+  // small speakers: what a phone or laptop plays (above 300 Hz) must be within 6 dB of the full band
+  if (report.sound && report.sound.smallSpeakerLufs != null) {
+    report.sound.smallSpeakerGapDb = +(report.sound.lufs - report.sound.smallSpeakerLufs).toFixed(1);
+    if (report.sound.smallSpeakerGapDb > 6)
+      bad.push(
+        `sound: ${report.sound.smallSpeakerGapDb} dB quieter above 300 Hz (phone and laptop speakers lose it; keep within 6 dB)`
+      );
+  }
   report.flashes.filter((f) => !f.pass).forEach((f) => bad.push(`flash: ${f.scene} (${f.type}) ${f.maxPerSecond}/s`));
   report.contrast
     .filter((c) => !c.pass)
@@ -198,7 +207,7 @@ const fs = require('fs');
     ``,
     `## Sound`,
     report.sound
-      ? `- ${report.sound.status}: ${report.sound.lufs} LUFS, sample peak ${report.sound.samplePeakDb} dBFS, ${report.sound.seconds} s loop, ready ${report.sound.readySeconds} s after Begin, rendered in ${report.sound.via} (true peak: tools/render-bed.js + ffmpeg)`
+      ? `- ${report.sound.status}: ${report.sound.lufs} LUFS, ${report.sound.smallSpeakerLufs} LUFS above 300 Hz (small speakers, ${report.sound.smallSpeakerGapDb} dB under; within 6 dB passes), sample peak ${report.sound.samplePeakDb} dBFS, ${report.sound.seconds} s loop, ready ${report.sound.readySeconds} s after Begin, rendered in ${report.sound.via} (true peak: tools/render-bed.js + ffmpeg)`
       : '- no sound in this essay',
     ``,
     `## Speed (ms a frame on this machine's GPU; SwiftShader in CI is far slower than a real one)`,
