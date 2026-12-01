@@ -2,7 +2,7 @@
   "version": "0.3.0",
   "license": "AGPL-3.0-only",
   "files": {
-    "CHANGELOG.md": "4de08d7c39c3a6b418ac7ee55584912b515aa017b5f95c22d8642505c29e4760",
+    "CHANGELOG.md": "90628fc8baf769ae9eac430da76b63e181fa081dfd5ec34b1253e979b842a39a",
     "README.md": "97a10c0a6a54474dbe9cbeb2e9fbf3b4d0193bfa95ce28ec0de4313d519453a7",
     "audio/bed.js": "8763a554ec238e8bc314fe3ea194243b8ed57ec513d64617f5547153b6ba3f7f",
     "audio/dsp.js": "0d12522bbf01dce3ac69b2cc76e8a677ab396d422afbe642a58d566873d2992e",
