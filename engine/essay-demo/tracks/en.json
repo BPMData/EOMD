@@ -1,0 +1,120 @@
+{
+  "lang": "en",
+  "name": "English",
+  "title": "Placeholder Motion Essay",
+  "subtitle": "A demo of the EOMD kit. The words and numbers are placeholders, not facts.",
+  "chapters": {
+    "opening": "Opening",
+    "part1": "Part one",
+    "part2": "Part two",
+    "sources": "Sources",
+    "close": "Close"
+  },
+  "fields": { "total": "Placeholder total", "part1": "Placeholder part 1", "part2": "Placeholder part 2" },
+  "text": {
+    "opening": {
+      "1": [{ "pos": "chapter", "kind": "chapter", "text": "Placeholder chapter title" }],
+      "2": [
+        {
+          "pos": "center",
+          "kind": "body",
+          "text": "This sentence stands in for the opening line of an essay. A real essay brings its own words, word for word."
+        }
+      ]
+    },
+    "country": { "chapter": "{name}" },
+    "country#1": {
+      "1": [{ "pos": "top-left", "kind": "headline", "text": "{name}" }],
+      "2": [
+        {
+          "pos": "top-left",
+          "kind": "body",
+          "text": "Three made-up values for {name}. Each bar starts at zero; all rows share one scale."
+        }
+      ],
+      "3": [{ "pos": "top-left", "kind": "body", "text": "One bar is brought forward while the others step back." }],
+      "note": "Made-up placeholder numbers"
+    },
+    "country#2": {
+      "1": [
+        {
+          "pos": "top-left",
+          "kind": "body",
+          "text": "A made-up part of {part1} inside a made-up whole of {total}. The areas are proportional."
+        }
+      ],
+      "note": "Made-up placeholder numbers"
+    },
+    "tally": {
+      "1": [
+        { "pos": "bottom-left", "kind": "number", "text": "640" },
+        { "pos": "bottom-left", "kind": "body", "text": "A made-up count, one dot for each unit." }
+      ],
+      "2": [
+        {
+          "pos": "top-right",
+          "kind": "body",
+          "text": "The dots arrive slowly, at a steady pace, so the number has time to register."
+        }
+      ],
+      "note": "Made-up placeholder count: one dot is one unit"
+    },
+    "areas": {
+      "1": [{ "pos": "top-left", "kind": "headline", "text": "Areas, not widths" }],
+      "2": [
+        {
+          "pos": "top-left",
+          "kind": "body",
+          "text": "A circle with four times the value has four times the area, so it is twice as wide, not four times."
+        }
+      ],
+      "labels": ["Placeholder X", "Placeholder Y", "Placeholder Z"],
+      "note": "Made-up placeholder numbers"
+    },
+    "quote": {
+      "1": [
+        {
+          "pos": "quote",
+          "kind": "quote",
+          "text": "“A placeholder quotation sits here, set apart from the running text, with room around it.”"
+        },
+        { "pos": "quote", "kind": "source", "text": "Placeholder source, placeholder date" }
+      ]
+    },
+    "sources": {
+      "1": [{ "kind": "headline", "text": "Sources" }],
+      "2": [{ "kind": "headline", "text": "Sources (continued)" }]
+    },
+    "takeaway": {
+      "1": [
+        {
+          "pos": "center",
+          "kind": "takeaway",
+          "text": "A placeholder takeaway: the one sentence a viewer should leave with."
+        }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "title": "Placeholder source one",
+      "url": "https://example.org/placeholder-source-1",
+      "note": "A short explanation of what this source supports goes here."
+    },
+    {
+      "title": "Placeholder source two",
+      "url": "https://example.org/placeholder-source-2",
+      "note": "Each title is a working link in the HTML player."
+    },
+    {
+      "title": "Placeholder source three",
+      "url": "https://example.org/placeholder-source-3",
+      "note": "The site's name is shown too, for anyone watching a recording."
+    },
+    {
+      "title": "Placeholder source four",
+      "url": "https://example.org/placeholder-source-4",
+      "note": "A long list is split across pages, each held long enough to read."
+    }
+  ]
+}
