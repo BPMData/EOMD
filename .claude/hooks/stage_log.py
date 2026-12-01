@@ -3,6 +3,8 @@
 After every Read, Grep, Glob or Bash call, if a new piece is in a design stage (the newest proj/*/brief.md whose
 status line says Stage: interview, brief, concepts or storyboard), append one JSON line to proj/<name>/access.jsonl:
 time, stage, mode, tool and the paths touched (for Bash, the command). tools/check_stage_reads.py reads the logs.
+Bash commands made only of git bookkeeping (add, commit, push, status) plus cd/echo are skipped: they read no piece
+content, and logging them left the log dirty after every commit. Other git commands (show, diff, log) are logged.
 Any error is swallowed: the hook must never get in the way of the session.
 """
 import json, os, re, sys, time, glob
@@ -28,6 +30,16 @@ def piece_in_design(root):
     return best
 
 
+BOOKKEEPING = re.compile(r'^(cd\b|echo\b|git\s+(add|commit|push|status)\b)')
+
+
+def bookkeeping_only(cmd):
+    # Drop quoted text (commit messages) first, then every segment must be bookkeeping.
+    bare = re.sub(r'"(?:\\.|[^"\\])*"|\'[^\']*\'', '""', cmd)
+    segments = [s.strip() for s in re.split(r'&&|\|\||;|\||\n', bare)]
+    return all(not s or BOOKKEEPING.match(s) for s in segments)
+
+
 def rel(root, p):
     if not p:
         return p
@@ -41,6 +53,8 @@ def main():
     root = os.environ.get('CLAUDE_PROJECT_DIR') or ev.get('cwd') or os.getcwd()
     tool = ev.get('tool_name', '')
     if tool not in ('Read', 'Grep', 'Glob', 'Bash'):
+        return
+    if tool == 'Bash' and bookkeeping_only(str((ev.get('tool_input') or {}).get('command', ''))):
         return
     found = piece_in_design(root)
     if not found:

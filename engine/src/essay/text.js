@@ -1,0 +1,347 @@
+/* ESSAY TEXT: the words over the picture, in HTML (sharp at any size, selectable by screen readers through the
+   player's live region, and still there without WebGL2). A beat's text is a list of blocks:
+     { pos, kind, text }
+   pos   center, chapter, quote (these three share the middle), lower-third, top-left, top-right, bottom-left,
+         bottom-right. Several blocks of one beat at one position stack (a big number and its caption).
+   kind  body, headline, chapter, quote, source, number, note
+   The text is shown exactly as written; only its timing comes from it.
+
+   Timing (a pure function of t, so seeks and stills match playback):
+     - a beat's blocks at one position arrive word by word when the beat arrives (each word fades in over 0.6 s,
+       about 0.09 s apart; a number arrives whole);
+     - they stay until a later beat puts text at the same position (then they fade out over 0.5 s while the new
+       text fades in), or until the scene ends (they fade out in the first 40% of the next transition);
+     - prefers-reduced-motion: each group fades in whole over 0.3 s, nothing moves.
+   Behind each group is a soft dark patch (a dark rounded box with soft edges, no glow) so the words hold on any picture.
+   Data labels from the scene (DHS.gl.sceneLabels: values, categories, the placeholder note) are drawn here too.
+
+   const X = DHS.essayText.create(root, timeline, essay, { reduced, host });
+   X.render(state);  X.resize(w, h);  X.boxes();  X.hideGlyphs(on);
+   X.contrast()  ->  [{ key, text, kind, ratio, need, against, pass }]  WCAG contrast of each visible group against
+                     the brightest and darkest picture pixels under it, with the patch composited in
+   Restyle with CSS variables on the player root: --eo-ink, --eo-font, --eo-display, --eo-serif, --eo-patch. */
+(function (G) {
+  'use strict';
+  const DHS = (G.DHS = G.DHS || {});
+  const doc = G.document;
+
+  const SLOT = { center: 'middle', chapter: 'middle', quote: 'middle' };
+  const PATCH = {
+    body: 0.55,
+    headline: 0.5,
+    chapter: 0.42,
+    quote: 0.5,
+    source: 0.55,
+    number: 0.45,
+    note: 0.55,
+    label: 0.5,
+  };
+  const CSS = `
+.eo-text{position:absolute;inset:0;pointer-events:none;color:var(--eo-ink,#f3f0e8);--m:max(5vw,env(safe-area-inset-left));--mt:max(8vh,env(safe-area-inset-top));--mb:calc(max(8vh,env(safe-area-inset-bottom)) + 44px)}
+.eo-pos{position:absolute;display:grid}
+.eo-pos>.eo-g{grid-area:1/1;position:relative;padding:.9em 1.3em}
+.eo-g>.eo-patch{position:absolute;inset:0;z-index:-1;border-radius:1.4em;background:rgba(0,0,0,var(--a));box-shadow:0 0 2.6em 1.2em rgba(0,0,0,var(--a))}
+.eo-pos{z-index:0;isolation:isolate}
+.eo-p-middle{left:50%;top:50%;transform:translate(-50%,-50%);width:min(30em,84vw);text-align:center}
+.eo-g.eo-gp-quote{text-align:left}
+.eo-p-lower-third{left:var(--m);right:var(--m);bottom:var(--mb);max-width:40em}
+.eo-p-top-left{left:var(--m);top:var(--mt);width:min(28em,52vw)}
+.eo-p-top-right{right:var(--m);top:var(--mt);width:min(28em,52vw)}
+.eo-p-bottom-left{left:var(--m);bottom:var(--mb);width:min(28em,52vw)}
+.eo-p-bottom-right{right:var(--m);bottom:var(--mb);width:min(28em,52vw);text-align:right}
+.eo-b{margin:0}.eo-b+.eo-b{margin-top:.5em}
+.eo-k-body{font-size:var(--eo-body,clamp(18px,1.1vw + 1.1vmin,34px));line-height:1.42;font-weight:400}
+.eo-k-headline{font-family:var(--eo-display,inherit);font-size:clamp(26px,2vw + 2vmin,60px);line-height:1.12;font-weight:600;letter-spacing:-.01em}
+.eo-k-chapter{font-family:var(--eo-display,inherit);font-size:clamp(30px,2.6vw + 2.4vmin,76px);line-height:1.1;font-weight:500;letter-spacing:.01em}
+.eo-k-quote{font-family:var(--eo-serif,Georgia,"Times New Roman",serif);font-style:italic;font-size:clamp(22px,1.5vw + 1.5vmin,44px);line-height:1.35}
+.eo-k-source{font-size:clamp(14px,.6vw + .8vmin,20px);line-height:1.4;opacity:.92}
+.eo-k-number{font-family:var(--eo-display,inherit);font-size:clamp(44px,5vw + 4vmin,150px);line-height:1;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.eo-w{display:inline-block;will-change:opacity}
+.eo-hide .eo-w,.eo-hide .eo-lb{color:transparent!important}
+.eo-lb{position:absolute;left:0;top:0;white-space:nowrap;font-size:clamp(13px,.5vw + .9vmin,22px);font-variant-numeric:tabular-nums;padding:.25em .6em;
+ border-radius:.8em;
+ background:rgba(0,0,0,${PATCH.label});box-shadow:0 0 .9em .4em rgba(0,0,0,${PATCH.label})}
+.eo-lb.eo-k-value{font-weight:600;font-size:clamp(15px,.7vw + 1vmin,26px)}
+.eo-lb.eo-k-note{font-size:clamp(12px,.4vw + .8vmin,17px);opacity:.95}
+@media (max-width:700px){.eo-p-top-left,.eo-p-top-right,.eo-p-bottom-left,.eo-p-bottom-right{width:auto;left:var(--m);right:var(--m)}}
+`;
+
+  const el = (tag, cls, parent) => {
+    const e = doc.createElement(tag);
+    if (cls) e.className = cls;
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+  const smooth = (x) => ((x = clamp01(x)), x * x * (3 - 2 * x));
+
+  function create(root, TL, essay, opts = {}) {
+    const reduced = opts.reduced || (() => false),
+      host = opts.host;
+    if (!doc.getElementById('eo-text-css')) {
+      const st = el('style', '', doc.head);
+      st.id = 'eo-text-css';
+      st.textContent = CSS;
+    }
+    const layer = el('div', 'eo-text', root);
+    layer.setAttribute('aria-hidden', 'true'); // the player's live region reads the words once
+    let W = 1,
+      H = 1;
+
+    // build every scene's groups once
+    const scenes = essay.scenes.map((spec, i) => {
+      const S = TL.scenes[i],
+        box = el('div', '', layer);
+      box.style.display = 'none';
+      const posEls = {},
+        groups = [];
+      (spec.beats || []).forEach((b, j) => {
+        const byPos = {};
+        (b.text || []).forEach((x) => {
+          const blk = typeof x === 'string' ? { text: x } : x;
+          const pos = blk.pos || 'lower-third';
+          (byPos[pos] = byPos[pos] || []).push(blk);
+        });
+        Object.keys(byPos).forEach((pos) => {
+          // center, chapter and quote share the middle of the screen: a later one there replaces an earlier one
+          const slot = SLOT[pos] || pos;
+          if (!posEls[slot]) posEls[slot] = el('div', 'eo-pos eo-p-' + slot, box);
+          const g = el('div', 'eo-g eo-gp-' + pos, posEls[slot]),
+            patch = el('div', 'eo-patch', g);
+          const kind0 = byPos[pos][0].kind || 'body';
+          const alpha = Math.max(...byPos[pos].map((x) => PATCH[x.kind || 'body'] || 0.5));
+          patch.style.setProperty('--a', String(alpha));
+          const words = [],
+            blocks = [];
+          byPos[pos].forEach((blk) => {
+            const kind = blk.kind || 'body',
+              p = el('p', 'eo-b eo-k-' + kind, g),
+              bw = [];
+            blocks.push({ kind, text: String(blk.text), words: bw });
+            // exact text: words become spans, the whitespace between them is kept as it was
+            String(blk.text)
+              .split(/(\s+)/)
+              .forEach((part) => {
+                if (!part) return;
+                if (/^\s+$/.test(part)) return p.appendChild(doc.createTextNode(part));
+                const w = el('span', 'eo-w', p);
+                w.textContent = part;
+                words.push({ el: w, whole: kind === 'number', last: '' });
+                bw.push(w);
+              });
+          });
+          groups.push({
+            pos: slot,
+            beat: j,
+            g,
+            patch,
+            words,
+            blocks,
+            alpha,
+            kind: kind0,
+            text: byPos[pos].map((x) => x.text).join(' '),
+            start: S.beats[j].arrive,
+            out: null,
+            last: '',
+          });
+        });
+      });
+      // when each group leaves: the next group at the same position, or the next scene's transition
+      const nextS = TL.scenes[i + 1];
+      groups.forEach((gr, k) => {
+        const later = groups.slice(k + 1).find((x) => x.pos === gr.pos && x.beat > gr.beat);
+        if (later) gr.out = [later.start, later.start + 0.5];
+        else if (nextS)
+          gr.out =
+            nextS.trans.dur > 0
+              ? [nextS.start, nextS.start + 0.4 * nextS.trans.dur]
+              : [nextS.start - 1e-6, nextS.start];
+        else gr.out = null; // the last scene's words stay to the end
+      });
+      return { box, groups, labels: [], lbBox: el('div', '', box) };
+    });
+
+    const setOp = (o, e, v) => {
+      const s = v.toFixed(3);
+      if (o.last !== s) {
+        e.style.opacity = s;
+        o.last = s;
+      }
+    };
+    const groupOp = (gr, t) => {
+      const red = reduced();
+      if (t < gr.start) return 0;
+      const inn = red ? clamp01((t - gr.start) / 0.3) : 1;
+      return gr.out ? inn * (1 - smooth((t - gr.out[0]) / Math.max(1e-6, gr.out[1] - gr.out[0]))) : inn;
+    };
+    const drawScene = (i, t, s, labelFade, p) => {
+      const sc = scenes[i],
+        red = reduced();
+      sc.box.style.display = '';
+      sc.groups.forEach((gr) => {
+        const op = groupOp(gr, t);
+        setOp(gr, gr.g, op);
+        gr.g.style.visibility = op > 0 ? 'visible' : 'hidden';
+        const n = gr.words.length,
+          stag = red ? 0 : Math.min(0.09, 2.2 / Math.max(1, n));
+        gr.words.forEach((w, k) => setOp(w, w.el, red ? 1 : clamp01((t - gr.start - (w.whole ? 0 : k * stag)) / 0.6)));
+      });
+      // data labels
+      const spec = essay.scenes[i];
+      const L = DHS.gl && DHS.gl.sceneLabels ? DHS.gl.sceneLabels(spec, p, W / H) : [];
+      while (sc.labels.length < L.length)
+        sc.labels.push({ el: el('div', 'eo-lb', sc.lbBox), last: '', txt: null, pos: '' });
+      sc.labels.forEach((lb, k) => {
+        const d = L[k];
+        if (!d) return (lb.el.style.display = 'none');
+        lb.el.style.display = '';
+        if (lb.txt !== d.text) lb.el.textContent = lb.txt = d.text;
+        lb.el.className = 'eo-lb eo-k-' + d.kind;
+        const x = (d.x / (W / H) + 0.5) * W,
+          y = (0.5 - d.y) * H,
+          ax = d.align === 'right' ? '-100%' : d.align === 'left' ? '0' : '-50%';
+        const pos = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(${ax},-50%)`;
+        if (lb.pos !== pos) lb.el.style.transform = lb.pos = pos;
+        lb.data = d;
+        setOp(lb, lb.el, d.alpha * labelFade);
+      });
+    };
+    let shown = new Set();
+    const X = {
+      render(s) {
+        const now = new Set([s.scene]);
+        if (s.trans && s.trans.from >= 0) now.add(s.trans.from);
+        shown.forEach((i) => !now.has(i) && (scenes[i].box.style.display = 'none'));
+        shown = now;
+        if (s.trans && s.trans.from >= 0) {
+          const f = s.trans.from;
+          drawScene(
+            f,
+            s.t,
+            s,
+            1 - smooth(s.trans.p / 0.4),
+            TL.scenes[f].beats.map(() => 1)
+          );
+        }
+        drawScene(s.scene, s.t, s, s.trans ? smooth((s.trans.p - 0.6) / 0.4) : 1, s.p);
+      },
+      resize(w, h) {
+        W = Math.max(1, w);
+        H = Math.max(1, h);
+      },
+      hideGlyphs(on) {
+        layer.classList.toggle('eo-hide', !!on);
+      },
+      // visible groups and labels with their screen rectangles (CSS pixels)
+      boxes() {
+        const out = [];
+        shown.forEach((i) => {
+          scenes[i].groups.forEach((gr) => {
+            if (+gr.last > 0.5) {
+              const pr = gr.patch.getBoundingClientRect();
+              // one entry per paragraph: a big number and its small caption need different ratios
+              gr.blocks.forEach((b, n) => {
+                if (!b.words.length) return;
+                const wr = b.words.map((w) => w.getBoundingClientRect());
+                out.push({
+                  key: i + ':' + gr.beat + ':' + gr.pos + ':' + n,
+                  text: b.text,
+                  kind: b.kind,
+                  rect: b.words[0].parentNode.getBoundingClientRect(),
+                  patch: pr,
+                  alpha: gr.alpha * +gr.last,
+                  words: wr,
+                  el: b.words[0],
+                });
+              });
+            }
+          });
+          scenes[i].labels.forEach((lb, k) => {
+            if (lb.el.style.display !== 'none' && +lb.last > 0.5) {
+              const r = lb.el.getBoundingClientRect();
+              out.push({
+                key: i + ':label:' + k,
+                text: lb.txt,
+                kind: lb.data.kind,
+                rect: r,
+                patch: r,
+                alpha: PATCH.label * +lb.last,
+                words: [r],
+                el: lb.el,
+              });
+            }
+          });
+        });
+        return out;
+      },
+      contrast() {
+        const px = host && host.ok ? host.pixels() : null;
+        const rootR = layer.getBoundingClientRect();
+        const sx = px ? px.w / rootR.width : 1,
+          sy = px ? px.h / rootR.height : 1;
+        const lum = DHS.gl.relLum,
+          con = DHS.gl.contrast;
+        // with no picture (no WebGL2), the fallback background's lightest colour
+        const fallback = [0x1b, 0x1c, 0x22];
+        return X.boxes().map((b) => {
+          const cs = G.getComputedStyle(b.el),
+            ink = cs.color.match(/[\d.]+/g).map(Number);
+          // the text's own opacity (fades, dimmed labels, a lighter source line), up to the layer
+          let op = 1;
+          for (let e = b.el; e && e !== layer; e = e.parentElement) op *= +G.getComputedStyle(e).opacity;
+          const size = parseFloat(cs.fontSize),
+            bold = +cs.fontWeight >= 600;
+          const need = size >= 24 || (bold && size >= 18.66) ? 3 : 4.5;
+          let worst = Infinity,
+            against = '',
+            lo = Infinity,
+            hi = -Infinity;
+          const samples = [];
+          b.words.forEach((r) => {
+            const step = Math.max(1, Math.floor(Math.min(r.width, r.height) / 6));
+            for (let y = r.top; y <= r.bottom; y += step)
+              for (let x = r.left; x <= r.right; x += step) {
+                // inside the patch box the patch is solid (its soft edge lies outside, past the words)
+                const inside = x >= b.patch.left && x <= b.patch.right && y >= b.patch.top && y <= b.patch.bottom;
+                const a = inside ? b.alpha : 0;
+                let c = fallback;
+                if (px) {
+                  const X0 = Math.min(px.w - 1, Math.max(0, Math.round((x - rootR.left) * sx))),
+                    Y0 = Math.min(px.h - 1, Math.max(0, Math.round((y - rootR.top) * sy)));
+                  const k = ((px.h - 1 - Y0) * px.w + X0) * 4;
+                  c = [px.data[k], px.data[k + 1], px.data[k + 2]];
+                }
+                const bg = c.map((v) => v * (1 - a));
+                const l = lum(bg[0], bg[1], bg[2]);
+                lo = Math.min(lo, l);
+                hi = Math.max(hi, l);
+                samples.push([bg, l]);
+              }
+          });
+          samples.forEach(([bg, l]) => {
+            // text drawn at opacity op over this pixel (CSS blends in sRGB)
+            const t = ink.slice(0, 3).map((v, i) => v * op + bg[i] * (1 - op));
+            const r = con(lum(t[0], t[1], t[2]), l);
+            if (r < worst) {
+              worst = r;
+              against = l >= (lo + hi) / 2 ? 'brightest' : 'darkest';
+            }
+          });
+          return {
+            key: b.key,
+            text: b.text,
+            kind: b.kind,
+            ratio: worst,
+            need,
+            against,
+            opacity: +op.toFixed(3),
+            pass: worst >= need,
+          };
+        });
+      },
+    };
+    return X;
+  }
+
+  DHS.essayText = { create, PATCH };
+})(globalThis);

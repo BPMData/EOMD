@@ -1,0 +1,2350 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Placeholder Motion Essay (EOMD kit demo)</title>
+  </head>
+  <body>
+    <script>
+/* EOMD kit: essay/beats.js. Copyright (C) 2026 Bryan Patrick Murphy. SPDX-License-Identifier: AGPL-3.0-only
+   Copied from engine/src/essay/beats.js (https://github.com/BPMData/EOMD) by tools/build_kit.py: change the source in EOMD, not this copy. */
+/* BEATS: the time model of an essay. A scene is a list of beats; each beat has
+     delay  seconds of quiet before it starts arriving
+     dur    seconds it takes to arrive (its progress runs 0 -> 1, eased)
+     hold   seconds it stays before the next beat (default: reading time from its words)
+   Scenes are joined by transitions that take their own time (the outgoing scene stays at its last beat, the incoming
+   one at its first beat's progress 0). Everything is a pure function of the playhead t (seconds from the start):
+   seek, stills and an MP4 export replay exactly. No Math.random: use DHS.beats.rng(seed).
+
+   const TL = DHS.beats.compile(essay, { transDur: (type) => 1.2 });
+   const s = TL.at(t);    // { t, scene, beat, beatT, raw[], p[], trans, k(beat, t0, t1, ease) }
+   const C = DHS.beats.clock();  C.advance(realDt);  C.t   // fixed 1/60 s steps; C.set(t) to seek
+
+   Reading time (Q-Day's rule): hold = 2.6 s + 0.31 s a word, kept between 5.2 and 16 s, for a beat with words.
+   The words themselves are never changed; only the timing comes from them.
+
+   Standalone: needs only the DHS namespace. */
+(function (G) {
+  'use strict';
+  const DHS = (G.DHS = G.DHS || {});
+
+  const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+  const clamp01 = (x) => clamp(x, 0, 1);
+
+  // Ease curves, all f(0) = 0 and f(1) = 1
+  const EASE = {
+    linear: (x) => x,
+    in: (x) => x * x * x,
+    out: (x) => 1 - (1 - x) ** 3,
+    inOut: (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2),
+    sine: (x) => 0.5 - 0.5 * Math.cos(Math.PI * x),
+    slow: (x) => 1 - (1 - x) ** 5, // long, gentle settle: the default for a solemn essay
+  };
+  const ease = (e) => (typeof e === 'function' ? e : EASE[e] || EASE.slow);
+
+  // ---- reading time
+  const READING = { base: 2.6, perWord: 0.31, min: 5.2, max: 16 };
+  const countWords = (s) => (String(s || '').match(/\S+/g) || []).length;
+  const beatWords = (b) => (b.text || []).reduce((n, x) => n + countWords(typeof x === 'string' ? x : x.text), 0);
+  const readingHold = (n, r = READING) => (n > 0 ? clamp(r.base + r.perWord * n, r.min, r.max) : 0);
+
+  // ---- seeded random (mulberry32) and a string hash (FNV-1a) to make seeds from names
+  const hash = (...parts) => {
+    let h = 2166136261;
+    const s = parts.join('\u0001');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  };
+  const rng = (seed) => {
+    let a = (typeof seed === 'number' ? seed : hash(seed)) >>> 0;
+    const r = () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    r.range = (lo, hi) => lo + (hi - lo) * r();
+    r.int = (lo, hi) => Math.floor(lo + (hi - lo + 1) * r());
+    r.pick = (arr) => arr[Math.floor(r() * arr.length)];
+    return r;
+  };
+
+  // ---- the timeline
+  // essay: { scenes: [{ id, chapter, transition: 'crossfade' | { type, dur }, beats: [{ dur, delay, hold, text }] }] }
+  // opts.transDur(type): a transition's default length (the essay player passes the transition library's)
+  function compile(essay, opts = {}) {
+    const transDur = opts.transDur || (() => 1);
+    const reading = Object.assign({}, READING, opts.reading || {});
+    const scenes = [];
+    let t = 0;
+    essay.scenes.forEach((sc, i) => {
+      const tr = typeof sc.transition === 'string' ? { type: sc.transition } : Object.assign({}, sc.transition || {});
+      tr.type = tr.type || (i ? 'crossfade' : 'dip');
+      tr.dur = tr.type === 'cut' ? 0 : tr.dur != null ? tr.dur : transDur(tr.type);
+      const S = { index: i, id: sc.id || 's' + (i + 1), chapter: sc.chapter || '', start: t, trans: tr, beats: [] };
+      t += tr.dur;
+      S.body = t;
+      (sc.beats && sc.beats.length ? sc.beats : [{}]).forEach((b, j) => {
+        const words = beatWords(b);
+        const B = {
+          index: j,
+          delay: b.delay != null ? b.delay : 0,
+          dur: b.dur != null ? b.dur : 1.6,
+          hold: b.hold != null ? b.hold : Math.max(readingHold(words, reading), j === 0 && !words ? 1.5 : 0),
+          ease: ease(b.ease),
+          words,
+          start: t,
+        };
+        B.arrive = B.start + B.delay;
+        B.shown = B.arrive + B.dur;
+        B.end = B.shown + B.hold;
+        t = B.end;
+        S.beats.push(B);
+      });
+      S.end = t;
+      scenes.push(S);
+    });
+    const total = t;
+
+    // the chapters, in order, with their time spans (for the progress bar)
+    const chapters = [];
+    scenes.forEach((S) => {
+      const last = chapters[chapters.length - 1];
+      if (last && last.name === S.chapter) last.end = S.end;
+      else chapters.push({ name: S.chapter, start: S.start, end: S.end, scene: S.index });
+    });
+
+    const sceneAt = (t) => {
+      let lo = 0,
+        hi = scenes.length - 1;
+      while (lo < hi) {
+        const m = (lo + hi + 1) >> 1;
+        if (scenes[m].start <= t) lo = m;
+        else hi = m - 1;
+      }
+      return lo;
+    };
+
+    // reduced motion: arrivals take at most `quick` seconds (same timeline length, so links and seeks still match)
+    function at(t, o = {}) {
+      t = clamp(t, 0, total);
+      const i = sceneAt(t),
+        S = scenes[i];
+      const quick = o.reduced ? 0.35 : Infinity;
+      let beat = -1;
+      const raw = S.beats.map((B, j) => {
+        if (t >= B.arrive) beat = j;
+        return clamp01((t - B.arrive) / Math.max(1e-6, Math.min(B.dur, quick)));
+      });
+      if (t < S.body) beat = -1;
+      else if (beat < 0) beat = 0;
+      const p = raw.map((r, j) => S.beats[j].ease(r));
+      const trans =
+        t < S.body && S.trans.dur > 0
+          ? {
+              type: S.trans.type,
+              from: i - 1,
+              to: i,
+              p: clamp01((t - S.start) / S.trans.dur),
+              dur: S.trans.dur,
+              fromT: i ? t - scenes[i - 1].body : 0,
+            }
+          : null;
+      const B = beat >= 0 ? S.beats[beat] : null;
+      return {
+        t,
+        total,
+        scene: i,
+        id: S.id,
+        chapter: S.chapter,
+        beat,
+        beatT: B ? t - B.start : 0,
+        sceneT: t - S.body,
+        raw,
+        p,
+        trans,
+        // progress of a move inside a beat: k(beat, 0.2, 0.8, 'out') runs 0 -> 1 while the beat goes 20% -> 80%
+        k: (j, t0 = 0, t1 = 1, e = 'inOut') => ease(e)(clamp01(((raw[j] || 0) - t0) / Math.max(1e-6, t1 - t0))),
+      };
+    }
+
+    // time of a beat's moments: 'start', 'arrive', 'shown' (fully in, hold begins), 'end'
+    const timeOf = (i, j = 0, where = 'shown') => {
+      const S = scenes[clamp(i, 0, scenes.length - 1)];
+      if (j < 0) return S.start;
+      return S.beats[clamp(j, 0, S.beats.length - 1)][where];
+    };
+    // flat list of beats in order: [{ scene, beat }], for next/back
+    const flat = [];
+    scenes.forEach((S) => S.beats.forEach((B) => flat.push({ scene: S.index, beat: B.index, B })));
+    const flatIndex = (t) => {
+      let k = 0;
+      for (let n = 0; n < flat.length; n++) if (flat[n].B.start <= t + 1e-9) k = n;
+      return k;
+    };
+    const sceneIndex = (idOrIndex) =>
+      typeof idOrIndex === 'number'
+        ? clamp(idOrIndex, 0, scenes.length - 1)
+        : scenes.findIndex((S) => S.id === idOrIndex);
+
+    return { scenes, chapters, total, at, timeOf, flat, flatIndex, sceneIndex, sceneAt };
+  }
+
+  // Fixed-step clock: real time goes in, whole 1/fps steps come out, so frame rate never changes what is shown
+  // at a given t, and an export stepping at 1/60 s sees exactly the frames a viewer saw.
+  function clock(fps = 60) {
+    let base = 0,
+      n = 0,
+      acc = 0;
+    return {
+      fps,
+      get t() {
+        return base + n / fps;
+      },
+      // a seek lands exactly on t; steps continue from there in whole 1/fps steps
+      set(t) {
+        base = t;
+        n = 0;
+        acc = 0;
+      },
+      // dt in seconds of real time (capped, so a sleeping tab doesn't jump); rate: 1 forward, -2.4 rewinding
+      advance(dt, rate = 1) {
+        acc += Math.min(Math.max(dt, 0), 0.25) * rate;
+        const k = acc >= 0 ? Math.floor(acc * fps + 1e-9) : Math.ceil(acc * fps - 1e-9);
+        n += k;
+        acc -= k / fps;
+        return k;
+      },
+      step(k = 1) {
+        n += k;
+      },
+    };
+  }
+
+  DHS.beats = { EASE, READING, countWords, beatWords, readingHold, hash, rng, compile, clock, clamp, clamp01 };
+})(globalThis);
+
+</script>
+    <script>
+/* EOMD kit: fx/lens.js. Copyright (C) 2026 Bryan Patrick Murphy. SPDX-License-Identifier: AGPL-3.0-only
+   Copied from engine/src/fx/lens.js (https://github.com/BPMData/EOMD) by tools/build_kit.py: change the source in EOMD, not this copy. */
+/* LENS: an optional WebGL2 finish over any 2D canvas. The scene code doesn't change: each frame the 2D canvas is
+   uploaded as a texture and run through the GPU:
+     1. glow: bright parts pulled out at half size (soft threshold), then a chain of up to 6 levels, each half the
+        size of the last, blurred back up and added together (wide, soft glow without a heavy blur). Glow is mixed in
+        linear light, in half-float buffers where the GPU has them (no banding in the glow itself)
+     2. halation: the glow pushed toward red, like light scattering in film
+     3. streak: the glow sampled sideways (anamorphic-lens look)
+     4. colour fringe that grows toward the edges (zero at the centre)
+     5. tone curve (none, ACES or AgX), then a grade: contrast, saturation, lift, gain
+     6. vignette, grain (strongest in the midtones), and last a dither of about one shade so smooth gradients
+        don't band on 8-bit screens; pure black and pure white stay exact
+   Pure function of (source pixels, t): grain and dither are seeded by floor(t * grainFps), so a seek or an MP4
+   export gives the same frame. No WebGL2, a shader that won't build, or a lost context: lens.ok is false and the
+   caller shows the 2D canvas as it is (the piece still plays, just without the finish).
+
+   const L = DHS.lens.create(knobs);   // knobs: see DEFAULTS; anything left out uses the default
+   if (L.ok) { canvas.after(L.canvas); canvas.style.display = 'none'; }
+   L.draw(canvas, t);                  // every frame, after the 2D canvas is drawn
+   L.set({ bloom: 0.5 });  L.onfail = () => {...};  L.dispose();
+
+   On a GPU texture (kit 0.2.0): share the scene's WebGL2 context and pass its texture, so nothing is uploaded and
+   linear-light highlights above 1 reach the glow and tone curve at full strength:
+   const L = DHS.lens.create(knobs, { gl });   // draws into gl's default framebuffer
+   L.drawTexture(texture, w, h, t);            // texture: linear light (e.g. a half-float render target)
+
+   Standalone: needs only the DHS namespace, so any build (CD-ROM, living posters, gen) can inline it. */
+(function (G) {
+  'use strict';
+  const DHS = (G.DHS = G.DHS || {});
+
+  // A knob at 0 turns its part off (bloom, streak, halation, fringe, vignette, grain, dither).
+  const DEFAULTS = {
+    exposure: 1, // multiplies the picture (linear light) before tone and grade
+    bloom: 0.25, // glow strength. Type is in the picture, so glow also haloes white text: keep it low and check legibility
+    threshold: 0.8, // brightness (0..1, brightest channel) where glow starts
+    knee: 0.15, // softness of that threshold
+    radius: 0.85, // how far the glow spreads (0.5 tight .. 1 wide)
+    levels: 6, // glow levels (1..6); fewer = tighter and cheaper
+    halation: 0, // 0..1: glow pushed toward red, like film
+    streak: 0.06, // horizontal streak from the glow; 0 = off
+    streakTint: [0.7, 0.78, 1.0],
+    fringe: 0.6, // colour fringe at the screen corners, in pixels; grows with distance from the centre, 0 at it
+    tone: 'none', // 'none' keeps brand colours; 'aces' (alias 'film') rolls off highlights, whites ~20% darker; 'agx' softer, more neutral
+    contrast: 1, // around mid-grey, after the tone curve
+    saturation: 1, // 0 = grey, 1 = as is
+    lift: [0, 0, 0], // raises the shadows toward this colour (0..0.1 is plenty)
+    gain: [1, 1, 1], // multiplies the highlights per channel (a warm grade: [1.03, 1, 0.96])
+    vignette: 0.3, // corner darkening (0..1)
+    grain: 0.02, // grain amplitude in the midtones (0.02 = +/-1%)
+    grainFps: 24, // how often grain and dither change; frozen under prefers-reduced-motion
+    dither: 1, // final dither in 8-bit shades (1 = +/-1 shade, triangular); 0 = off
+  };
+
+  const VS = `#version 300 es
+in vec2 a;out vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}`;
+  const HEAD = `#version 300 es
+precision highp float;in vec2 v;out vec4 o;
+vec3 toLin(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));}
+vec3 toSrgb(vec3 c){c=max(c,0.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
+float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+float h13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+`;
+  // 13-tap downsample (sRGB source on the first level, with the soft threshold); linear light after that
+  const DOWN =
+    HEAD +
+    `uniform sampler2D S;uniform vec2 uPx;uniform float uFirst,uTh,uKnee,uLin;
+vec3 s(vec2 d){vec3 c=texture(S,v+d*uPx).rgb;
+ if(uFirst>.5){vec3 g=uLin>.5?toSrgb(min(c,1.)):c;float m=max(g.r,max(g.g,g.b));
+  c=(uLin>.5?max(c,0.):toLin(c))*smoothstep(uTh-uKnee,uTh+uKnee,m);c/=1.+luma(c)*.12;}
+ return c;}
+void main(){vec3 c=s(vec2(0))*.125;
+ c+=(s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.125;
+ c+=(s(vec2(-2,0))+s(vec2(2,0))+s(vec2(0,-2))+s(vec2(0,2)))*.0625;
+ c+=(s(vec2(-2,-2))+s(vec2(2,-2))+s(vec2(-2,2))+s(vec2(2,2)))*.03125;
+ o=vec4(c,1.);}`;
+  // 3x3 tent upsample of the smaller level, added to this level's downsample
+  const UP =
+    HEAD +
+    `uniform sampler2D S,B;uniform vec2 uPx;uniform float uR;
+void main(){vec3 c=vec3(0);
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){float w=(x==0?2.:1.)*(y==0?2.:1.);c+=w*texture(S,v+vec2(x,y)*uPx*uR).rgb;}
+ o=vec4(texture(B,v).rgb+c/16.,1.);}`;
+  const POST =
+    HEAD +
+    `uniform sampler2D S,B,SB;uniform vec2 R;uniform vec3 uTint,uLift,uGain;
+uniform float uExp,uBloom,uHal,uStreak,uFringe,uTone,uCon,uSat,uVig,uGrain,uDither,uSeed,uLin;
+vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+vec3 agx(vec3 v){const mat3 M=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);
+ v=M*v;v=clamp(log2(max(v,1e-10)),-12.47393,4.026069);v=(v+12.47393)/(4.026069+12.47393);
+ vec3 x2=v*v,x4=x2*x2;v=15.5*x4*x2-40.14*x4*v+31.96*x4-6.868*x2*v+.4298*x2+.1191*v-.00232;
+ const mat3 I=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);
+ return pow(max(I*v,0.),vec3(2.2));}
+void main(){vec2 q=v-.5;
+ vec3 src=texture(S,v).rgb,c=src;
+ if(uFringe>0.){vec2 off=q*1.41421*(dot(q,q)*2.)*uFringe/R;c.r=texture(S,v+off).r;c.b=texture(S,v-off).b;}
+ bool touched=uLin>.5||uExp!=1.||uBloom>0.||uStreak>0.||uTone>.5;
+ if(touched){
+  c=(uLin>.5?max(c,0.):toLin(c))*uExp;
+  if(uBloom>0.)c+=texture(B,v).rgb*uBloom*vec3(1.+uHal*.35,1.-uHal*.05,1.-uHal*.35);
+  if(uStreak>0.){vec3 st=vec3(0);float ws=0.;
+   for(int i=1;i<17;i++){float fi=float(i),w=exp(-fi*.21);ws+=2.*w;
+    st+=(texture(SB,v+vec2(fi*.009,0.)).rgb+texture(SB,v-vec2(fi*.009,0.)).rgb)*w;}
+   c+=st/ws*uTint*uStreak;}
+  if(uTone>1.5)c=agx(c);else if(uTone>.5)c=aces(c*.95);
+  c=toSrgb(c);
+ }
+ if(uCon!=1.)c=(c-.5)*uCon+.5;
+ if(uSat!=1.)c=mix(vec3(luma(c)),c,uSat);
+ if(uGain!=vec3(1)||uLift!=vec3(0))c=c*uGain+uLift*(1.-c);
+ if(uVig>0.)c*=1.-uVig*smoothstep(.25,1.05,length(q*vec2(R.x/R.y,1.)*1.1));
+ c=clamp(c,0.,1.);
+ if(uGrain>0.)c+=(h13(vec3(gl_FragCoord.xy,uSeed))-.5)*uGrain*(1.-abs(luma(c)-.5));
+ if(uDither>0.&&!all(greaterThan(c,vec3(.9985)))&&!all(lessThan(c,vec3(.0015)))){
+  float n=h13(vec3(gl_FragCoord.xy,uSeed+7.))+h13(vec3(gl_FragCoord.xy,uSeed+19.))-1.;c+=n*uDither/255.;}
+ o=vec4(clamp(c,0.,1.),1.);}`;
+
+  const reduced = () => !!(G.matchMedia && G.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const TONE = { none: 0, aces: 1, film: 1, agx: 2 };
+
+  function create(knobs = {}, shared = null) {
+    const k = Object.assign({}, DEFAULTS, knobs);
+    const canvas = shared && shared.gl ? shared.gl.canvas : G.document ? G.document.createElement('canvas') : null;
+    const api = { canvas, ok: false, knobs: k, onfail: null };
+    api.set = (o) => Object.assign(k, o);
+    api.draw = () => false;
+    api.dispose = () => {};
+    if (!canvas) return api;
+    // preserveDrawingBuffer: stills and MP4 frames (page screenshots, toDataURL) always see the last frame
+    const gl =
+      shared && shared.gl
+        ? shared.gl
+        : canvas.getContext('webgl2', {
+            alpha: false,
+            antialias: false,
+            depth: false,
+            stencil: false,
+            preserveDrawingBuffer: true,
+          });
+    if (!gl) return api;
+
+    const mk = (fs) => {
+      const p = gl.createProgram();
+      for (const [ty, src] of [
+        [gl.VERTEX_SHADER, VS],
+        [gl.FRAGMENT_SHADER, fs],
+      ]) {
+        const sh = gl.createShader(ty);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+          console.error('lens:', gl.getShaderInfoLog(sh));
+          return null;
+        }
+        gl.attachShader(p, sh);
+      }
+      gl.bindAttribLocation(p, 0, 'a');
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        console.error('lens:', gl.getProgramInfoLog(p));
+        return null;
+      }
+      const u = {},
+        n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < n; i++) {
+        const inf = gl.getActiveUniform(p, i);
+        u[inf.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, inf.name);
+      }
+      return { p, u };
+    };
+    const tex = () => {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    };
+    let half = false; // half-float glow buffers when the GPU can render to them (linear light needs the precision)
+    const target = (w, h) => {
+      const t = tex();
+      if (half) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      const f = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      return { t, f, w, h };
+    };
+    const free = (x) => {
+      if (x) {
+        gl.deleteTexture(x.t);
+        gl.deleteFramebuffer(x.f);
+      }
+    };
+
+    const MAXL = 6;
+    const BLOOM_K = 0.5; // calibration: bloom 0.25 matches the first lens next to a bright edge, with a wider, softer tail
+    let P = null,
+      src = null,
+      vao = null,
+      down = [],
+      up = [],
+      W = 0,
+      H = 0,
+      lost = false;
+    const freeAll = () => {
+      down.forEach(free);
+      up.forEach(free);
+      down = [];
+      up = [];
+    };
+    const init = () => {
+      P = { down: mk(DOWN), up: mk(UP), post: mk(POST) };
+      if (!P.down || !P.up || !P.post) return false;
+      half = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
+      gl.getExtension('OES_texture_float_linear');
+      vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); // one triangle over the screen
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      src = tex();
+      down = [];
+      up = [];
+      W = H = 0;
+      return true;
+    };
+    const fail = () => {
+      if (!api.ok) return;
+      api.ok = false;
+      if (api.onfail) api.onfail();
+    };
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      lost = true;
+      fail();
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      lost = false;
+      if (init()) api.ok = true;
+    });
+    if (!init()) return api;
+
+    const setf = (u, n, ...a) => {
+      const l = u[n];
+      if (l != null) gl['uniform' + a.length + 'f'](l, ...a);
+    };
+    const pass = (pr, out, texs) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.f : null);
+      gl.viewport(0, 0, out ? out.w : W, out ? out.h : H);
+      gl.useProgram(pr.p);
+      texs.forEach(([name, t], i) => {
+        gl.activeTexture(gl.TEXTURE0 + i);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        if (pr.u[name] != null) gl.uniform1i(pr.u[name], i);
+      });
+    };
+    const tri = () => gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    const size = (w, h) => {
+      if (w !== W || h !== H) {
+        W = w;
+        H = h;
+        if (!shared) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        freeAll();
+        for (let l = 0; l < MAXL; l++) {
+          const s = 2 << l,
+            lw = Math.max(1, Math.round(w / s)),
+            lh = Math.max(1, Math.round(h / s));
+          down.push(target(lw, lh));
+          up.push(target(lw, lh));
+        }
+      }
+    };
+    // source: any canvas, image or video. t: seconds (seeds grain and dither).
+    api.draw = (source, t = 0) => {
+      if (!api.ok || lost) return false;
+      const w = source.width,
+        h = source.height;
+      if (!w || !h) return false;
+      size(w, h);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, src);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      return run(src, t, 0);
+    };
+    // texture: a GPU texture in this context holding linear light, w x h (the output size)
+    api.drawTexture = (texture, w, h, t = 0) => {
+      if (!api.ok || lost || !w || !h) return false;
+      size(w, h);
+      return run(texture, t, 1);
+    };
+    const run = (srcTex, t, lin) => {
+      gl.bindVertexArray(vao);
+
+      const glow = k.bloom > 0 || k.streak > 0,
+        L = Math.max(1, Math.min(MAXL, Math.round(k.levels)));
+      let glowTex = down[0].t,
+        streakTex = down[0].t,
+        streakN = 1;
+      if (glow) {
+        let prev = srcTex,
+          pw = W,
+          ph = H;
+        for (let l = 0; l < L; l++) {
+          pass(P.down, down[l], [['S', prev]]);
+          setf(P.down.u, 'uPx', 1 / pw, 1 / ph);
+          setf(P.down.u, 'uFirst', l ? 0 : 1);
+          setf(P.down.u, 'uLin', lin);
+          setf(P.down.u, 'uTh', k.threshold);
+          setf(P.down.u, 'uKnee', Math.max(1e-3, k.knee));
+          tri();
+          prev = down[l].t;
+          pw = down[l].w;
+          ph = down[l].h;
+        }
+        let small = down[L - 1];
+        for (let l = L - 2; l >= 0; l--) {
+          pass(P.up, up[l], [
+            ['S', small.t],
+            ['B', down[l].t],
+          ]);
+          setf(P.up.u, 'uPx', 1 / small.w, 1 / small.h);
+          setf(P.up.u, 'uR', k.radius);
+          tri();
+          small = up[l];
+        }
+        glowTex = small.t;
+        const j = L > 3 ? 2 : Math.max(0, L - 2); // a soft level, so the streak has no ghost copies
+        streakTex = L > 1 ? up[j].t : down[0].t;
+        streakN = L > 1 ? L - j : 1; // up[j] holds L-j levels added together
+      }
+      const u = P.post.u,
+        seedN = reduced() ? 0 : Math.floor(Math.max(0, t) * k.grainFps);
+      pass(P.post, null, [
+        ['S', srcTex],
+        ['B', glowTex],
+        ['SB', streakTex],
+      ]);
+      setf(u, 'R', W, H);
+      setf(u, 'uExp', k.exposure);
+      setf(u, 'uLin', lin);
+      setf(u, 'uBloom', glow ? (k.bloom * BLOOM_K) / L : 0);
+      setf(u, 'uHal', k.halation);
+      setf(u, 'uStreak', glow ? k.streak / streakN : 0);
+      setf(u, 'uTint', ...k.streakTint);
+      setf(u, 'uFringe', k.fringe);
+      setf(u, 'uTone', TONE[k.tone] || 0);
+      setf(u, 'uCon', k.contrast);
+      setf(u, 'uSat', k.saturation);
+      setf(u, 'uLift', ...k.lift);
+      setf(u, 'uGain', ...k.gain);
+      setf(u, 'uVig', k.vignette);
+      setf(u, 'uGrain', k.grain);
+      setf(u, 'uDither', k.dither);
+      setf(u, 'uSeed', (((seedN % 61) + 61) % 61) * 1.37);
+      tri();
+      return true;
+    };
+    api.dispose = () => {
+      freeAll();
+      if (shared) return void (api.ok = false);
+      const x = gl.getExtension('WEBGL_lose_context');
+      if (x) x.loseContext();
+      api.ok = false;
+    };
+    api.ok = true;
+    return api;
+  }
+
+  // The lens setting a player starts with: ?lens=0 forces it off, ?lens=1 turns it on (the piece's own knobs, or
+  // DEFAULTS), otherwise the piece's config decides (null or absent = off).
+  const fromQuery = (search, configured) => {
+    const v = new URLSearchParams(search || '').get('lens');
+    if (v === '0') return null;
+    if (v === '1') return configured || {};
+    return configured || null;
+  };
+
+  // Puts a lens over a 2D canvas in the page (hides the canvas, shows the lens in its place). null if it's off or
+  // can't start; the 2D canvas then stays as it is.
+  const attach = (canvas, knobs) => {
+    if (!knobs) return null;
+    const L = create(knobs);
+    if (!L.ok) return null;
+    L.canvas.className = canvas.className;
+    L.canvas.id = (canvas.id || 'c') + '-lens';
+    L.canvas.setAttribute('aria-hidden', canvas.getAttribute('aria-hidden') || 'false');
+    if (canvas.getAttribute('aria-label')) L.canvas.setAttribute('aria-label', canvas.getAttribute('aria-label'));
+    canvas.after(L.canvas);
+    canvas.style.display = 'none';
+    L.onfail = () => {
+      L.canvas.remove();
+      canvas.style.display = '';
+    };
+    return L;
+  };
+
+  DHS.lens = { DEFAULTS, create, attach, fromQuery };
+})(globalThis);
+
+</script>
+    <script>
+/* EOMD kit: gl/gl.js. Copyright (C) 2026 Bryan Patrick Murphy. SPDX-License-Identifier: AGPL-3.0-only
+   Copied from engine/src/gl/gl.js (https://github.com/BPMData/EOMD) by tools/build_kit.py: change the source in EOMD, not this copy. */
+/* GL: the small plain-WebGL2 toolkit under the essay picture (no three.js, no libraries).
+     DHS.gl.context(canvas)            a WebGL2 context for stills and export (preserveDrawingBuffer), or null
+     DHS.gl.program(gl, fs[, vs])      { p, u } with every uniform location, or null (the log goes to the console)
+     DHS.gl.target(gl, w, h)           a render target { t, f, w, h }: half-float when the GPU can, so scenes keep
+                                       their full range (highlights above 1 reach the lens's glow and tone curve)
+     DHS.gl.tri(gl)                    binds a vertex array with one triangle over the screen; draw with
+                                       gl.drawArrays(gl.TRIANGLES, 0, 3)
+     DHS.gl.LIB                        the shared GLSL preamble for scenes and transitions (below)
+   Scenes write linear light; the lens (or the plain presenter in the host) turns it into screen colour.
+
+   GLSL preamble (DHS.gl.LIB):
+     toLin, toSrgb, luma               colour space helpers
+     h11, h21, h22, noise(vec2), fbm(vec2, octaves)          hash and value noise, all deterministic
+     sdCircle, sdBox, sdRoundBox, sdCapsule, sdTorus, smin   distance-field shapes (2D, torus in 3D)
+     aa(d, px)                         antialiased coverage of a distance field
+     studio(n, base)                   a fake studio light on a surface normal: softbox key from upper left, a soft
+                                       fill, a rim from behind, and a floor bounce. The "real object under studio
+                                       light" look without image files.
+   Standalone: needs only the DHS namespace. */
+(function (G) {
+  'use strict';
+  const DHS = (G.DHS = G.DHS || {});
+  const GL = (DHS.gl = DHS.gl || {});
+
+  GL.VS = `#version 300 es
+in vec2 a;out vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}`;
+
+  GL.LIB = `
+vec3 toLin(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));}
+vec3 toSrgb(vec3 c){c=max(c,0.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
+float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
+float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p,int oct){float s=0.,a=.5;for(int i=0;i<8;i++){if(i>=oct)break;s+=a*noise(p);p=p*2.03+vec2(17.1,9.7);a*=.5;}return s;}
+float sdCircle(vec2 p,float r){return length(p)-r;}
+float sdBox(vec2 p,vec2 b){vec2 d=abs(p)-b;return length(max(d,0.))+min(max(d.x,d.y),0.);}
+float sdRoundBox(vec2 p,vec2 b,float r){return sdBox(p,b-r)-r;}
+float sdCapsule(vec2 p,vec2 a,vec2 b,float r){vec2 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);return length(pa-ba*h)-r;}
+float sdTorus(vec3 p,vec2 t){vec2 q=vec2(length(p.xz)-t.x,p.y);return length(q)-t.y;}
+float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
+float aa(float d,float px){return clamp(.5-d/px,0.,1.);}
+vec3 studio(vec3 n,vec3 base){
+ vec3 key=normalize(vec3(-.55,.65,.6)),fill=normalize(vec3(.7,.1,.7));
+ float k=max(dot(n,key),0.),f=max(dot(n,fill),0.),rim=pow(1.-max(n.z,0.),3.),bounce=max(-n.y,0.)*.5+.5;
+ vec3 r=reflect(vec3(0,0,-1),n);
+ float box=smoothstep(.55,.95,dot(r,key));  /* the softbox seen in the surface */
+ return base*(.06+.85*k+.18*f)*mix(.8,1.,bounce)+vec3(1.,.97,.92)*(box*.9+rim*.12);}
+`;
+
+  GL.context = (canvas) => {
+    const gl = canvas.getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      preserveDrawingBuffer: true,
+    });
+    if (!gl) return null;
+    gl.half = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
+    gl.getExtension('OES_texture_float_linear');
+    return gl;
+  };
+
+  GL.program = (gl, fs, vs = GL.VS, label = 'gl') => {
+    const p = gl.createProgram();
+    for (const [ty, src] of [
+      [gl.VERTEX_SHADER, vs],
+      [gl.FRAGMENT_SHADER, fs],
+    ]) {
+      const sh = gl.createShader(ty);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+        console.error(label + ':', gl.getShaderInfoLog(sh));
+        return null;
+      }
+      gl.attachShader(p, sh);
+    }
+    gl.bindAttribLocation(p, 0, 'a');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      if (!gl.isContextLost()) console.error(label + ':', gl.getProgramInfoLog(p));
+      return null;
+    }
+    const u = {},
+      n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) {
+      const inf = gl.getActiveUniform(p, i);
+      u[inf.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, inf.name);
+    }
+    return { p, u };
+  };
+
+  GL.target = (gl, w, h) => {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const [k, v] of [
+      [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
+      [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+      [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+      [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+    ])
+      gl.texParameteri(gl.TEXTURE_2D, k, v);
+    if (gl.half) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    return { t, f, w, h, free: () => (gl.deleteTexture(t), gl.deleteFramebuffer(f)) };
+  };
+
+  GL.tri = (gl) => {
+    if (!gl._tri) {
+      gl._tri = gl.createVertexArray();
+      gl.bindVertexArray(gl._tri);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    }
+    gl.bindVertexArray(gl._tri);
+  };
+
+  // set a uniform from a JS value: number, [x,y], [x,y,z], [x,y,z,w], or a flat Float32Array for vec4 arrays
+  GL.set = (gl, u, name, v) => {
+    const l = u[name];
+    if (l == null) return;
+    if (typeof v === 'number') gl.uniform1f(l, v);
+    else if (v instanceof Float32Array) gl.uniform4fv(l, v);
+    else gl['uniform' + v.length + 'f'](l, ...v);
+  };
+
+  // WCAG relative luminance and contrast ratio, for checks (sRGB 0..255 or 0..1)
+  GL.relLum = (r, g, b, max = 255) => {
+    const f = (c) => ((c /= max) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  GL.contrast = (l1, l2) => (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+})(globalThis);
+
+</script>
+    <script>
+/* EOMD kit: gl/transitions.js. Copyright (C) 2026 Bryan Patrick Murphy. SPDX-License-Identifier: AGPL-3.0-only
+   Copied from engine/src/gl/transitions.js (https://github.com/BPMData/EOMD) by tools/build_kit.py: change the source in EOMD, not this copy. */
+/* TRANSITIONS: how one essay scene gives way to the next. Each is a shader
+     vec3 trans(vec2 uv, float p)     uv 0..1 on screen, p 0..1 through the transition
+   reading the outgoing picture with A(uv) and the incoming one with B(uv) (both linear light), plus R (pixels).
+   Every one changes each part of the screen in one direction only, or (dip) down once and up once over 2 s, so none
+   comes near the 3-flashes-a-second limit; the essay QA tool measures it anyway (engine/tools/essay-qa.js).
+   Quiet ones first: a solemn essay mostly wants cut, crossfade and dip.
+
+     cut        instant (no shader)
+     crossfade  slow mix in linear light (no muddy dip in the middle)
+     dip        fade to black, a breath of black, fade up
+     wipe       a soft edge crossing the screen at a slight angle
+     dissolve   cells change one by one, each once, in a seeded order
+     push       the new scene slides in and moves the old one out, the old one dimming
+
+   Under prefers-reduced-motion, wipe, dissolve and push become a crossfade (DHS.gl.reducedTransition).
+   Standalone: needs only the DHS namespace. */
+(function (G) {
+  'use strict';
+  const DHS = (G.DHS = G.DHS || {});
+  const GL = (DHS.gl = DHS.gl || {});
+  const SM = 'float sm(float a,float b,float x){return smoothstep(a,b,x);}float ease(float x){return x*x*(3.-2.*x);}\n';
+  GL.transitions = {
+    cut: { dur: 0, frag: 'vec3 trans(vec2 uv,float p){return p<1.?A(uv):B(uv);}' },
+    crossfade: { dur: 2, frag: SM + 'vec3 trans(vec2 uv,float p){return mix(A(uv),B(uv),ease(p));}' },
+    dip: {
+      dur: 2,
+      frag: SM + 'vec3 trans(vec2 uv,float p){return A(uv)*(1.-ease(sm(0.,.45,p)))+B(uv)*ease(sm(.55,1.,p));}',
+    },
+    wipe: {
+      dur: 1.8,
+      frag:
+        SM +
+        `vec3 trans(vec2 uv,float p){float a=R.x/R.y,x=uv.x*a+(uv.y-.5)*.18;float e=mix(-.25,a+.25,ease(p));
+ float m=sm(e-.12,e+.12,x);return mix(B(uv),A(uv),m);}`,
+    },
+    dissolve: {
+      dur: 2.2,
+      frag:
+        SM +
+        `vec3 trans(vec2 uv,float p){vec2 c=floor(uv*R/max(8.,R.y/36.));float r=h21(c+uSeed)*.8;
+ return mix(A(uv),B(uv),ease(sm(r,r+.2,p)));}`,
+    },
+    push: {
+      dur: 1.6,
+      frag:
+        SM +
+        `vec3 trans(vec2 uv,float p){float e=ease(ease(p));float x=uv.x+e;
+ if(x<1.)return A(vec2(x,uv.y))*(1.-.6*e);return B(vec2(x-1.,uv.y));}`,
+    },
+  };
+  GL.reducedTransition = (type) => (type === 'cut' || type === 'dip' ? type : 'crossfade');
+})(globalThis);
+
+</script>
+    <script>
+/* EOMD kit: gl/scenes.js. Copyright (C) 2026 Bryan Patrick Murphy. SPDX-License-Identifier: AGPL-3.0-only
+   Copied from engine/src/gl/scenes.js (https://github.com/BPMData/EOMD) by tools/build_kit.py: change the source in EOMD, not this copy. */
+/* SCENES: shader scene cartridges for the essay picture. Each scene is one fragment shader over the whole screen
+   that writes linear light, plus plain-JS layout so the words layer can put labels exactly where the shapes are
+   (and still show them, with every number, when there is no WebGL2).
+
+   A cartridge:
+     frag     GLSL defining  vec3 scene(vec2 p)  with p in screen units: y from -0.5 (bottom) to 0.5 (top), x from
+              -aspect/2 to aspect/2. It can use DHS.gl.LIB and these uniforms:
+                R (pixels), T (seconds into the scene), uMotion (1, or 0.15 under prefers-reduced-motion),
+                uP[8] (each beat's eased progress), uG (progress of the beat that grows the data: data.grow,
+                default 0), uF (x: the index brought forward, y: how far), uD[16] (vec4 data from layout), uN
+    layout(data, aspect) -> { d: Float32Array(64), n }     pure: the same data always gives the same shapes
+    labels(data, L, v, aspect) -> [{ x, y, text, kind, align, alpha }]   in the same units as p
+
+   Honest charts: bars start at zero and their height is linear in the value; areas are proportional to the value
+   (radius goes with the square root). Each data scene shows data.note (e.g. "Made-up placeholder numbers") in its
+   corner when the essay gives one.
+
+   Scenes here: field (quiet backdrop for titles and quotes), bars, tally (one dot per unit), areas (circles).
+   Standalone: needs only the DHS namespace (DHS.gl.LIB at draw time). */
+(function (G) {
+  'use strict';
+  const DHS = (G.DHS = G.DHS || {});
+  const GL = (DHS.gl = DHS.gl || {});
+  const S = (GL.scenes = GL.scenes || {});
+  const fmt = (data, v) => (data.format ? data.format(v) : String(v));
+  const note = (data, aspect) =>
+    data.note ? [{ x: aspect / 2 - 0.04, y: -0.4, text: data.note, kind: 'note', align: 'right', alpha: 1 }] : [];
+  const ease = (x) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
+  // stagger: item i of n starts at i/(n-1) * spread of the grow beat; GLSL twin is stag() below
+  const stag = (g, i, n, spread = 0.35) => ease((g - (n > 1 ? (i / (n - 1)) * spread : 0)) / (1 - spread));
+  const STAG = `float stag(float g,float i,float n){float sp=.35;float s=n>1.?i/(n-1.)*sp:0.;float x=clamp((g-s)/(1.-sp),0.,1.);return 1.-pow(1.-x,3.);}
+float bevel(float d,float w){return clamp(-d/w,0.,1.);}
+vec3 bevelN(float d,float w){vec2 g=vec2(dFdx(d),dFdy(d));float l=length(g);g=l>0.?g/l:vec2(0);float t=bevel(d,w);return normalize(vec3(g*(1.-t)*1.4,.35+t));}
+vec3 backdrop(vec2 p,vec3 tint){vec2 q=p-vec2(-.15,.22);float pool=exp(-dot(q,q)*2.6);
+ return vec3(.006,.006,.007)+tint*(.022*pool+.006*(.5-p.y));}
+`;
+
+  // quiet backdrop: slow haze and a few motes drifting up; data: { tint: [r,g,b], drift }
+  S.field = {
+    frag:
+      STAG +
+      `vec3 scene(vec2 p){vec3 tint=uD[0].xyz;float drift=uD[0].w;
+ float t=T*uMotion*drift;
+ vec3 c=backdrop(p,tint);
+ float h=fbm(p*1.4+vec2(t*.03,-t*.012),5);
+ c+=tint*.03*smoothstep(.35,.9,h)*(1.-smoothstep(-.1,.6,abs(p.y+.05)));
+ for(int L=0;L<2;L++){float sc=6.+float(L)*5.;vec2 g=p*sc+vec2(0.,-t*(.25+.15*float(L)));vec2 id=floor(g);vec2 r=h22(id+float(L)*31.);
+  if(r.x>.84){vec2 c2=id+.2+.6*h22(id+7.);float d=length(g-c2)/sc;c+=tint*.22*(.4+.6*r.y)*exp(-d*d*2.6e4/(1.+float(L)));}}
+ return c;}`,
+    layout: (data) => {
+      const d = new Float32Array(64),
+        t = data.tint || [0.9, 0.87, 0.82];
+      d.set([t[0], t[1], t[2], data.drift != null ? data.drift : 1], 0);
+      return { d, n: 0 };
+    },
+    labels: () => [],
+  };
+
+  // bars from zero; data: { values, labels, max (top of the scale; default the largest value), grow, note, format }
+  S.bars = {
+    frag:
+      STAG +
+      `vec4 bar(vec2 p,int i,out vec3 n){vec4 b=uD[1+i];float base=uD[0].x,H=uD[0].y,hw=uD[0].z;
+ float g=stag(uG,float(i),uN),h=H*b.y*g;n=vec3(0,0,1);if(h<=0.)return vec4(0);
+ vec2 cc=vec2(b.x,base+h*.5);float r=min(.006,h*.5);float d=sdRoundBox(p-cc,vec2(hw,h*.5),r);
+ n=bevelN(d,.012);return vec4(d,g,h,0);}
+vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));float base=uD[0].x,px=1.4/R.y;
+ float w=uD[0].w;c+=vec3(.16)*aa(abs(p.y-base)-.5/R.y,px)*step(abs(p.x),w)*clamp(uP[0]*3.+uG*3.,0.,1.);
+ for(int i=0;i<8;i++){if(float(i)>=uN)break;
+  bool foc=int(uF.x+.5)==i;float dim=uF.x<0.?1.:foc?1.+.25*uF.y:1.-.6*uF.y;
+  vec3 base3=mix(vec3(.30,.29,.27),vec3(.55,.42,.28),foc?uF.y:0.)*dim;
+  vec3 n;vec4 b=bar(p,i,n);
+  if(b.z>0.){float cov=aa(b.x,px);c=mix(c,studio(n,base3)*mix(.8,1.,dim),cov);}
+  vec3 n2;vec4 m=bar(vec2(p.x,2.*base-p.y),i,n2);
+  if(m.z>0.&&p.y<base){float f=exp(-(base-p.y)*14.)*.10;c+=studio(n2,base3)*aa(m.x,px*2.)*f*dim;}}
+ return c;}`,
+    layout(data, aspect) {
+      const v = data.values || [],
+        n = Math.min(8, v.length),
+        max = data.max || Math.max(...v.slice(0, n), 1e-9);
+      const W = Math.min(aspect * 0.78, 1.5),
+        slot = W / Math.max(1, n),
+        base = -0.3,
+        H = 0.44;
+      const d = new Float32Array(64);
+      d.set([base, H, slot * 0.27, W / 2 + slot * 0.1], 0);
+      const xs = [];
+      for (let i = 0; i < n; i++) {
+        const x = -W / 2 + slot * (i + 0.5);
+        xs.push(x);
+        d.set([x, Math.max(0, v[i]) / max, 0, 0], 4 * (1 + i));
+      }
+      return { d, n, xs, base, H, max };
+    },
+    labels(data, L, v, aspect) {
+      const out = [];
+      L.xs.forEach((x, i) => {
+        const g = stag(v.g, i, L.n),
+          h = (L.H * Math.max(0, data.values[i])) / L.max;
+        const dim = v.f[0] < 0 ? 1 : v.f[0] === i ? 1 : 1 - 0.45 * v.f[1];
+        out.push({
+          x,
+          y: L.base + h * g + 0.035,
+          text: fmt(data, data.values[i]),
+          kind: 'value',
+          align: 'center',
+          alpha: Math.min(1, Math.max(0, (g - 0.85) / 0.15)) * dim,
+        });
+        if (data.labels && data.labels[i] != null)
+          out.push({
+            x,
+            y: L.base - 0.045,
+            text: data.labels[i],
+            kind: 'category',
+            align: 'center',
+            alpha: Math.min(1, v.g * 4) * dim,
+          });
+      });
+      return out.concat(note(data, aspect));
+    },
+  };
+
+  // one dot per unit, filling row by row at a steady pace; data: { count, cols, grow, note, box }
+  // box: [left, top, right, bottom] as fractions of the screen, to leave room for words (default: the middle)
+  S.tally = {
+    frag:
+      STAG +
+      `vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(.95,.92,.86));float N=uD[0].x,cols=uD[0].y,s=uD[0].z,rows=uD[1].z;
+ vec2 q=(p-uD[1].xy)/s;q.y=-q.y;vec2 id=floor(q);
+ if(id.x>=0.&&id.x<cols&&id.y>=0.&&id.y<rows){float idx=id.y*cols+id.x;
+  if(idx<N){vec2 l=fract(q)-.5;float r=.3,d=length(l)-r,px=1.4/(R.y*s);
+   float lit=clamp((uG*N-idx)/2.,0.,1.);
+   vec3 n=vec3(l/r,0.);n.z=sqrt(max(0.,1.-dot(n.xy,n.xy)));n.y=-n.y;
+   vec3 dot3=studio(n,vec3(.42,.40,.36))*lit+vec3(.018)*(1.-lit);
+   c=mix(c,dot3,aa(d,px));}}
+ return c;}`,
+    layout(data, aspect) {
+      const N = Math.max(0, Math.floor(data.count || 0)),
+        cols = Math.max(1, data.cols || Math.ceil(Math.sqrt(N * aspect))),
+        rows = Math.max(1, Math.ceil(N / cols));
+      const bx = data.box || [0.15, 0.22, 0.85, 0.74];
+      const L0 = (bx[0] - 0.5) * aspect,
+        R0 = (bx[2] - 0.5) * aspect,
+        T0 = 0.5 - bx[1],
+        B0 = 0.5 - bx[3];
+      const s = Math.min((R0 - L0) / cols, (T0 - B0) / rows);
+      const d = new Float32Array(64);
+      d.set([N, cols, s, 0], 0);
+      d.set([(L0 + R0 - cols * s) / 2, (T0 + B0 + rows * s) / 2, rows, 0], 4);
+      return { d, n: N };
+    },
+    labels: (data, L, v, aspect) => note(data, aspect),
+  };
+
+  // circles with area proportional to value, side by side on one line; data: { values, labels, grow, note, format }
+  S.areas = {
+    frag:
+      STAG +
+      `vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(.9,.92,1.));float px=1.4/R.y,base=uD[0].x;
+ for(int i=0;i<6;i++){if(float(i)>=uN)break;vec4 b=uD[1+i];
+  float g=stag(uG,float(i),uN),r=b.z*sqrt(g);if(r<=0.)continue;
+  float d=sdCircle(p-vec2(b.x,base+b.z),r);
+  vec3 n=bevelN(d,.01);c=mix(c,studio(n,vec3(.26,.28,.31)),aa(d,px));}
+ return c;}`,
+    layout(data, aspect) {
+      const v = (data.values || []).slice(0, 6),
+        n = v.length,
+        vmax = Math.max(...v, 1e-9),
+        gap = 0.07;
+      let R = 0.22;
+      let rs = v.map((x) => R * Math.sqrt(Math.max(0, x) / vmax));
+      const total = rs.reduce((a, r) => a + 2 * r, 0) + gap * (n - 1),
+        fit = aspect * 0.82;
+      if (total > fit) rs = rs.map((r) => (r * (fit - gap * (n - 1))) / (total - gap * (n - 1)));
+      const width = rs.reduce((a, r) => a + 2 * r, 0) + gap * (n - 1);
+      const base = -0.24,
+        d = new Float32Array(64),
+        xs = [];
+      d.set([base, 0, 0, 0], 0);
+      let x = -width / 2;
+      rs.forEach((r, i) => {
+        xs.push(x + r);
+        d.set([x + r, 0, r, 0], 4 * (1 + i));
+        x += 2 * r + gap;
+      });
+      return { d, n, xs, rs, base };
+    },
+    labels(data, L, v, aspect) {
+      const out = [];
+      L.xs.forEach((x, i) => {
+        const g = stag(v.g, i, L.n);
+        const name = data.labels && data.labels[i] != null ? data.labels[i] + ': ' : '';
+        out.push({
+          x,
+          y: L.base - 0.05,
+          text: name + fmt(data, data.values[i]),
+          kind: 'category',
+          align: 'center',
+          alpha: Math.min(1, Math.max(0, (g - 0.6) / 0.4)),
+        });
+      });
+      return out.concat(note(data, aspect));
+    },
+  };
+
+  // shown when a scene's shader won't build (or its name is unknown): a dark backdrop, labels still drawn
+  S.plain = {
+    frag: STAG + 'vec3 scene(vec2 p){return backdrop(p,vec3(1.));}',
+    layout: () => ({ d: new Float32Array(64), n: 0 }),
+    labels: (data, L, v, a) => note(data, a),
+  };
+
+  // the values every scene reads from the beat state: g = the grow beat's progress, f = [index forward, progress]
+  GL.sceneVars = (spec, p) => {
+    const data = spec.data || {};
+    let f = [-1, 0];
+    (spec.beats || []).forEach((b, j) => {
+      if (b.focus != null && (p[j] || 0) > 0) f = [b.focus, p[j]];
+    });
+    return { g: p[data.grow || 0] || 0, f };
+  };
+  // labels for a scene spec at this beat state (no GL needed)
+  GL.sceneLabels = (spec, p, aspect) => {
+    const def = S[spec.scene] || S.plain,
+      data = spec.data || {};
+    return def.labels(data, def.layout(data, aspect), GL.sceneVars(spec, p), aspect);
+  };
+})(globalThis);
+
+</script>
+    <script>
+/* EOMD kit: gl/host.js. Copyright (C) 2026 Bryan Patrick Murphy. SPDX-License-Identifier: AGPL-3.0-only
+   Copied from engine/src/gl/host.js (https://github.com/BPMData/EOMD) by tools/build_kit.py: change the source in EOMD, not this copy. */
+/* HOST: the essay picture. Draws the current scene (or, during a transition, the outgoing and incoming scenes into
+   two buffers and a transition shader between them) into a half-float buffer, then finishes it with the lens on the
+   GPU texture (DHS.lens with a shared context: no 2D upload, full range kept) or a plain presenter.
+
+   const H = DHS.gl.host(canvas, { essay, lens: knobs | null, reduced: () => bool });
+   H.ok                         false without WebGL2 (the player then shows the words on a plain background)
+   H.render(state)              state from DHS.beats timeline .at(t)
+   H.resize(w, h)               drawing-buffer pixels
+   H.lumaGrid(cols, rows)       mean relative luminance per screen cell of the last frame (flash checks)
+   H.pixels()                   { w, h, data } of the last frame, RGBA bottom row first (contrast checks)
+   H.transitionFor(type)        the transition actually used (prefers-reduced-motion swaps some for a crossfade)
+   H.finish(), H.onfail
+   Scene shaders are built on first use; one that won't build falls back to the plain scene (logged once).
+   Needs DHS.gl (gl.js, scenes.js, transitions.js); DHS.lens is optional. */
+(function (G) {
+  'use strict';
+  const DHS = (G.DHS = G.DHS || {});
+  const GL = (DHS.gl = DHS.gl || {});
+
+  const SCENE_HEAD = `#version 300 es
+precision highp float;in vec2 v;out vec4 o;
+uniform vec2 R;uniform float T,uMotion,uSeed,uG,uN;uniform float uP[8];uniform vec2 uF;uniform vec4 uD[16];
+`;
+  const SCENE_MAIN = `
+void main(){vec2 p=(v-.5)*vec2(R.x/R.y,1.);o=vec4(max(scene(p),0.),1.);}`;
+  const TRANS_HEAD = `#version 300 es
+precision highp float;in vec2 v;out vec4 o;uniform sampler2D SA,SB;uniform vec2 R;uniform float uP,uSeed;
+vec3 A(vec2 uv){return texture(SA,uv).rgb;}vec3 B(vec2 uv){return texture(SB,uv).rgb;}
+`;
+  const TRANS_MAIN = `
+void main(){o=vec4(trans(v,uP),1.);}`;
+  // no lens: linear light to the screen, with a one-shade dither so dark gradients don't band
+  const PRESENT = `#version 300 es
+precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSeed;
+`;
+
+  GL.host = (canvas, opts = {}) => {
+    const essay = opts.essay,
+      reduced = opts.reduced || (() => false);
+    const H = { ok: false, onfail: null };
+    H.render = H.resize = H.finish = () => {};
+    H.lumaGrid = () => null;
+    H.pixels = () => null;
+    H.transitionFor = (type) => (reduced() ? GL.reducedTransition(type) : type);
+    const gl = GL.context(canvas);
+    if (!gl) return H;
+    H.gl = gl;
+
+    const progs = {},
+      failed = {};
+    const scenesUsed = new Set(essay.scenes.map((s) => s.scene || 'plain'));
+    const sceneProg = (name) => {
+      if (progs['s:' + name]) return progs['s:' + name];
+      const def = GL.scenes[name];
+      let pr = def ? GL.program(gl, SCENE_HEAD + GL.LIB + def.frag + SCENE_MAIN, GL.VS, 'scene ' + name) : null;
+      if (!pr) {
+        if (!failed[name]) console.warn('essay: scene "' + name + '" did not build; showing the plain scene');
+        failed[name] = true;
+        if (name !== 'plain') pr = sceneProg('plain');
+      }
+      return (progs['s:' + name] = pr);
+    };
+    const transProg = (type) => {
+      const k = 't:' + type;
+      if (progs[k] !== undefined) return progs[k];
+      const def = GL.transitions[type] || GL.transitions.crossfade;
+      return (progs[k] =
+        GL.program(gl, TRANS_HEAD + GL.LIB + def.frag + TRANS_MAIN, GL.VS, 'transition ' + type) ||
+        (type !== 'crossfade' ? transProg('crossfade') : null));
+    };
+    const present = GL.program(
+      gl,
+      PRESENT +
+        GL.LIB +
+        `void main(){vec3 c=toSrgb(texture(S,v).rgb);c+=(h21(gl_FragCoord.xy+uSeed)+h21(gl_FragCoord.xy+uSeed+17.)-1.)/255.;o=vec4(clamp(c,0.,1.),1.);}`,
+      GL.VS,
+      'present'
+    );
+    if (!present || !sceneProg('plain')) return H;
+    // build every scene and transition the essay uses now, so the first cut doesn't stutter
+    scenesUsed.forEach(sceneProg);
+    essay.scenes.forEach((s) =>
+      transProg(
+        H.transitionFor(
+          typeof s.transition === 'string' ? s.transition : (s.transition && s.transition.type) || 'crossfade'
+        )
+      )
+    );
+
+    const lens = opts.lens && DHS.lens ? DHS.lens.create(opts.lens, { gl }) : null;
+
+    let W = 0,
+      Hh = 0,
+      bufs = [];
+    const layouts = new Map();
+    H.resize = (w, h) => {
+      if (w === W && h === Hh) return;
+      W = canvas.width = w;
+      Hh = canvas.height = h;
+      bufs.forEach((b) => b.free());
+      bufs = [GL.target(gl, w, h), GL.target(gl, w, h), GL.target(gl, w, h)];
+      layouts.clear();
+    };
+    const layoutOf = (i) => {
+      const k = i + ':' + (W / Hh).toFixed(4);
+      if (!layouts.has(k)) {
+        const spec = essay.scenes[i],
+          def = GL.scenes[spec.scene] || GL.scenes.plain;
+        layouts.set(k, def.layout(spec.data || {}, W / Hh));
+      }
+      return layouts.get(k);
+    };
+
+    // draw scene i with beat progress p (array) at scene time T into target out
+    const drawScene = (i, p, T, out) => {
+      const spec = essay.scenes[i],
+        pr = sceneProg(spec.scene || 'plain'),
+        L = layoutOf(i),
+        vars = GL.sceneVars(spec, p);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, out.f);
+      gl.viewport(0, 0, W, Hh);
+      gl.useProgram(pr.p);
+      const u = pr.u,
+        P8 = new Float32Array(8);
+      p.slice(0, 8).forEach((x, j) => (P8[j] = x));
+      GL.set(gl, u, 'R', [W, Hh]);
+      GL.set(gl, u, 'T', T);
+      GL.set(gl, u, 'uMotion', reduced() ? 0.15 : 1);
+      GL.set(gl, u, 'uSeed', (DHS.beats ? DHS.beats.hash(spec.id || i) : i) % 1000);
+      GL.set(gl, u, 'uG', vars.g);
+      GL.set(gl, u, 'uF', vars.f);
+      GL.set(gl, u, 'uN', L.n || 0);
+      if (u.uP != null) gl.uniform1fv(u.uP, P8);
+      GL.set(gl, u, 'uD', L.d);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    const ones = (i) => essay.scenes[i].beats.map(() => 1);
+    const zeros = (i) => essay.scenes[i].beats.map(() => 0);
+    const black = (out) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, out.f);
+      gl.viewport(0, 0, W, Hh);
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    };
+
+    H.render = (s) => {
+      if (!H.ok || !W) return;
+      GL.tri(gl);
+      gl.disable(gl.BLEND);
+      const [A, B, C] = bufs;
+      let out = C;
+      const tr = s.trans;
+      if (tr) {
+        const type = H.transitionFor(tr.type),
+          from = tr.from,
+          to = tr.to;
+        // the outgoing scene keeps moving (its own clock), shown at its last beat; the incoming one waits at beat 0
+        if (from >= 0) drawScene(from, ones(from), tr.fromT, A);
+        else black(A);
+        drawScene(to, zeros(to), s.sceneT, B);
+        const pr = transProg(type);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, C.f);
+        gl.viewport(0, 0, W, Hh);
+        gl.useProgram(pr.p);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, A.t);
+        gl.uniform1i(pr.u.SA, 0);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, B.t);
+        gl.uniform1i(pr.u.SB, 1);
+        GL.set(gl, pr.u, 'R', [W, Hh]);
+        GL.set(gl, pr.u, 'uP', tr.p);
+        GL.set(gl, pr.u, 'uSeed', to * 7.31);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      } else drawScene(s.scene, s.p, s.sceneT, C);
+
+      if (lens && lens.ok) lens.drawTexture(out.t, W, Hh, s.t);
+      else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, W, Hh);
+        gl.useProgram(present.p);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, out.t);
+        gl.uniform1i(present.u.S, 0);
+        GL.set(gl, present.u, 'uSeed', reduced() ? 0 : (Math.floor(s.t * 24) % 61) * 1.37);
+        GL.tri(gl);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+    };
+    H.finish = () => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    };
+    H.pixels = () => {
+      if (!W) return null;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const data = new Uint8Array(W * Hh * 4);
+      gl.readPixels(0, 0, W, Hh, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      return { w: W, h: Hh, data };
+    };
+    H.lumaGrid = (cols = 16, rows = 9) => {
+      const px = H.pixels();
+      if (!px) return null;
+      const sum = new Float64Array(cols * rows),
+        cnt = new Float64Array(cols * rows),
+        lut = new Float64Array(256);
+      for (let i = 0; i < 256; i++) lut[i] = GL.relLum(i, 0, 0) / 0.2126;
+      for (let y = 0; y < px.h; y++)
+        for (let x = 0; x < px.w; x++) {
+          const k = (y * px.w + x) * 4,
+            c =
+              Math.min(cols - 1, Math.floor((x / px.w) * cols)) +
+              cols * Math.min(rows - 1, Math.floor(((px.h - 1 - y) / px.h) * rows));
+          sum[c] += 0.2126 * lut[px.data[k]] + 0.7152 * lut[px.data[k + 1]] + 0.0722 * lut[px.data[k + 2]];
+          cnt[c]++;
+        }
+      return Array.from(sum, (s, i) => s / Math.max(1, cnt[i]));
+    };
+    H.labels = (s, aspect) => (GL.sceneLabels ? GL.sceneLabels(essay.scenes[s.scene], s.p, aspect) : []);
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      H.ok = false;
+      if (H.onfail) H.onfail();
+    });
+    H.ok = true;
+    return H;
+  };
+})(globalThis);
+
+</script>
+    <script>
+/* EOMD kit: essay/text.js. Copyright (C) 2026 Bryan Patrick Murphy. SPDX-License-Identifier: AGPL-3.0-only
+   Copied from engine/src/essay/text.js (https://github.com/BPMData/EOMD) by tools/build_kit.py: change the source in EOMD, not this copy. */
+/* ESSAY TEXT: the words over the picture, in HTML (sharp at any size, selectable by screen readers through the
+   player's live region, and still there without WebGL2). A beat's text is a list of blocks:
+     { pos, kind, text }
+   pos   center, chapter, quote (these three share the middle), lower-third, top-left, top-right, bottom-left,
+         bottom-right. Several blocks of one beat at one position stack (a big number and its caption).
+   kind  body, headline, chapter, quote, source, number, note
+   The text is shown exactly as written; only its timing comes from it.
+
+   Timing (a pure function of t, so seeks and stills match playback):
+     - a beat's blocks at one position arrive word by word when the beat arrives (each word fades in over 0.6 s,
+       about 0.09 s apart; a number arrives whole);
+     - they stay until a later beat puts text at the same position (then they fade out over 0.5 s while the new
+       text fades in), or until the scene ends (they fade out in the first 40% of the next transition);
+     - prefers-reduced-motion: each group fades in whole over 0.3 s, nothing moves.
+   Behind each group is a soft dark patch (a dark rounded box with soft edges, no glow) so the words hold on any picture.
+   Data labels from the scene (DHS.gl.sceneLabels: values, categories, the placeholder note) are drawn here too.
+
+   const X = DHS.essayText.create(root, timeline, essay, { reduced, host });
+   X.render(state);  X.resize(w, h);  X.boxes();  X.hideGlyphs(on);
+   X.contrast()  ->  [{ key, text, kind, ratio, need, against, pass }]  WCAG contrast of each visible group against
+                     the brightest and darkest picture pixels under it, with the patch composited in
+   Restyle with CSS variables on the player root: --eo-ink, --eo-font, --eo-display, --eo-serif, --eo-patch. */
+(function (G) {
+  'use strict';
+  const DHS = (G.DHS = G.DHS || {});
+  const doc = G.document;
+
+  const SLOT = { center: 'middle', chapter: 'middle', quote: 'middle' };
+  const PATCH = {
+    body: 0.55,
+    headline: 0.5,
+    chapter: 0.42,
+    quote: 0.5,
+    source: 0.55,
+    number: 0.45,
+    note: 0.55,
+    label: 0.5,
+  };
+  const CSS = `
+.eo-text{position:absolute;inset:0;pointer-events:none;color:var(--eo-ink,#f3f0e8);--m:max(5vw,env(safe-area-inset-left));--mt:max(8vh,env(safe-area-inset-top));--mb:calc(max(8vh,env(safe-area-inset-bottom)) + 44px)}
+.eo-pos{position:absolute;display:grid}
+.eo-pos>.eo-g{grid-area:1/1;position:relative;padding:.9em 1.3em}
+.eo-g>.eo-patch{position:absolute;inset:0;z-index:-1;border-radius:1.4em;background:rgba(0,0,0,var(--a));box-shadow:0 0 2.6em 1.2em rgba(0,0,0,var(--a))}
+.eo-pos{z-index:0;isolation:isolate}
+.eo-p-middle{left:50%;top:50%;transform:translate(-50%,-50%);width:min(30em,84vw);text-align:center}
+.eo-g.eo-gp-quote{text-align:left}
+.eo-p-lower-third{left:var(--m);right:var(--m);bottom:var(--mb);max-width:40em}
+.eo-p-top-left{left:var(--m);top:var(--mt);width:min(28em,52vw)}
+.eo-p-top-right{right:var(--m);top:var(--mt);width:min(28em,52vw)}
+.eo-p-bottom-left{left:var(--m);bottom:var(--mb);width:min(28em,52vw)}
+.eo-p-bottom-right{right:var(--m);bottom:var(--mb);width:min(28em,52vw);text-align:right}
+.eo-b{margin:0}.eo-b+.eo-b{margin-top:.5em}
+.eo-k-body{font-size:var(--eo-body,clamp(18px,1.1vw + 1.1vmin,34px));line-height:1.42;font-weight:400}
+.eo-k-headline{font-family:var(--eo-display,inherit);font-size:clamp(26px,2vw + 2vmin,60px);line-height:1.12;font-weight:600;letter-spacing:-.01em}
+.eo-k-chapter{font-family:var(--eo-display,inherit);font-size:clamp(30px,2.6vw + 2.4vmin,76px);line-height:1.1;font-weight:500;letter-spacing:.01em}
+.eo-k-quote{font-family:var(--eo-serif,Georgia,"Times New Roman",serif);font-style:italic;font-size:clamp(22px,1.5vw + 1.5vmin,44px);line-height:1.35}
+.eo-k-source{font-size:clamp(14px,.6vw + .8vmin,20px);line-height:1.4;opacity:.92}
+.eo-k-number{font-family:var(--eo-display,inherit);font-size:clamp(44px,5vw + 4vmin,150px);line-height:1;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.eo-w{display:inline-block;will-change:opacity}
+.eo-hide .eo-w,.eo-hide .eo-lb{color:transparent!important}
+.eo-lb{position:absolute;left:0;top:0;white-space:nowrap;font-size:clamp(13px,.5vw + .9vmin,22px);font-variant-numeric:tabular-nums;padding:.25em .6em;
+ border-radius:.8em;
+ background:rgba(0,0,0,${PATCH.label});box-shadow:0 0 .9em .4em rgba(0,0,0,${PATCH.label})}
+.eo-lb.eo-k-value{font-weight:600;font-size:clamp(15px,.7vw + 1vmin,26px)}
+.eo-lb.eo-k-note{font-size:clamp(12px,.4vw + .8vmin,17px);opacity:.95}
+@media (max-width:700px){.eo-p-top-left,.eo-p-top-right,.eo-p-bottom-left,.eo-p-bottom-right{width:auto;left:var(--m);right:var(--m)}}
+`;
+
+  const el = (tag, cls, parent) => {
+    const e = doc.createElement(tag);
+    if (cls) e.className = cls;
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+  const smooth = (x) => ((x = clamp01(x)), x * x * (3 - 2 * x));
+
+  function create(root, TL, essay, opts = {}) {
+    const reduced = opts.reduced || (() => false),
+      host = opts.host;
+    if (!doc.getElementById('eo-text-css')) {
+      const st = el('style', '', doc.head);
+      st.id = 'eo-text-css';
+      st.textContent = CSS;
+    }
+    const layer = el('div', 'eo-text', root);
+    layer.setAttribute('aria-hidden', 'true'); // the player's live region reads the words once
+    let W = 1,
+      H = 1;
+
+    // build every scene's groups once
+    const scenes = essay.scenes.map((spec, i) => {
+      const S = TL.scenes[i],
+        box = el('div', '', layer);
+      box.style.display = 'none';
+      const posEls = {},
+        groups = [];
+      (spec.beats || []).forEach((b, j) => {
+        const byPos = {};
+        (b.text || []).forEach((x) => {
+          const blk = typeof x === 'string' ? { text: x } : x;
+          const pos = blk.pos || 'lower-third';
+          (byPos[pos] = byPos[pos] || []).push(blk);
+        });
+        Object.keys(byPos).forEach((pos) => {
+          // center, chapter and quote share the middle of the screen: a later one there replaces an earlier one
+          const slot = SLOT[pos] || pos;
+          if (!posEls[slot]) posEls[slot] = el('div', 'eo-pos eo-p-' + slot, box);
+          const g = el('div', 'eo-g eo-gp-' + pos, posEls[slot]),
+            patch = el('div', 'eo-patch', g);
+          const kind0 = byPos[pos][0].kind || 'body';
+          const alpha = Math.max(...byPos[pos].map((x) => PATCH[x.kind || 'body'] || 0.5));
+          patch.style.setProperty('--a', String(alpha));
+          const words = [],
+            blocks = [];
+          byPos[pos].forEach((blk) => {
+            const kind = blk.kind || 'body',
+              p = el('p', 'eo-b eo-k-' + kind, g),
+              bw = [];
+            blocks.push({ kind, text: String(blk.text), words: bw });
+            // exact text: words become spans, the whitespace between them is kept as it was
+            String(blk.text)
+              .split(/(\s+)/)
+              .forEach((part) => {
+                if (!part) return;
+                if (/^\s+$/.test(part)) return p.appendChild(doc.createTextNode(part));
+                const w = el('span', 'eo-w', p);
+                w.textContent = part;
+                words.push({ el: w, whole: kind === 'number', last: '' });
+                bw.push(w);
+              });
+          });
+          groups.push({
+            pos: slot,
+            beat: j,
+            g,
+            patch,
+            words,
+            blocks,
+            alpha,
+            kind: kind0,
+            text: byPos[pos].map((x) => x.text).join(' '),
+            start: S.beats[j].arrive,
+            out: null,
+            last: '',
+          });
+        });
+      });
+      // when each group leaves: the next group at the same position, or the next scene's transition
+      const nextS = TL.scenes[i + 1];
+      groups.forEach((gr, k) => {
+        const later = groups.slice(k + 1).find((x) => x.pos === gr.pos && x.beat > gr.beat);
+        if (later) gr.out = [later.start, later.start + 0.5];
+        else if (nextS)
+          gr.out =
+            nextS.trans.dur > 0
+              ? [nextS.start, nextS.start + 0.4 * nextS.trans.dur]
+              : [nextS.start - 1e-6, nextS.start];
+        else gr.out = null; // the last scene's words stay to the end
+      });
+      return { box, groups, labels: [], lbBox: el('div', '', box) };
+    });
+
+    const setOp = (o, e, v) => {
+      const s = v.toFixed(3);
+      if (o.last !== s) {
+        e.style.opacity = s;
+        o.last = s;
+      }
+    };
+    const groupOp = (gr, t) => {
+      const red = reduced();
+      if (t < gr.start) return 0;
+      const inn = red ? clamp01((t - gr.start) / 0.3) : 1;
+      return gr.out ? inn * (1 - smooth((t - gr.out[0]) / Math.max(1e-6, gr.out[1] - gr.out[0]))) : inn;
+    };
+    const drawScene = (i, t, s, labelFade, p) => {
+      const sc = scenes[i],
+        red = reduced();
+      sc.box.style.display = '';
+      sc.groups.forEach((gr) => {
+        const op = groupOp(gr, t);
+        setOp(gr, gr.g, op);
+        gr.g.style.visibility = op > 0 ? 'visible' : 'hidden';
+        const n = gr.words.length,
+          stag = red ? 0 : Math.min(0.09, 2.2 / Math.max(1, n));
+        gr.words.forEach((w, k) => setOp(w, w.el, red ? 1 : clamp01((t - gr.start - (w.whole ? 0 : k * stag)) / 0.6)));
+      });
+      // data labels
+      const spec = essay.scenes[i];
+      const L = DHS.gl && DHS.gl.sceneLabels ? DHS.gl.sceneLabels(spec, p, W / H) : [];
+      while (sc.labels.length < L.length)
+        sc.labels.push({ el: el('div', 'eo-lb', sc.lbBox), last: '', txt: null, pos: '' });
+      sc.labels.forEach((lb, k) => {
+        const d = L[k];
+        if (!d) return (lb.el.style.display = 'none');
+        lb.el.style.display = '';
+        if (lb.txt !== d.text) lb.el.textContent = lb.txt = d.text;
+        lb.el.className = 'eo-lb eo-k-' + d.kind;
+        const x = (d.x / (W / H) + 0.5) * W,
+          y = (0.5 - d.y) * H,
+          ax = d.align === 'right' ? '-100%' : d.align === 'left' ? '0' : '-50%';
+        const pos = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(${ax},-50%)`;
+        if (lb.pos !== pos) lb.el.style.transform = lb.pos = pos;
+        lb.data = d;
+        setOp(lb, lb.el, d.alpha * labelFade);
+      });
+    };
+    let shown = new Set();
+    const X = {
+      render(s) {
+        const now = new Set([s.scene]);
+        if (s.trans && s.trans.from >= 0) now.add(s.trans.from);
+        shown.forEach((i) => !now.has(i) && (scenes[i].box.style.display = 'none'));
+        shown = now;
+        if (s.trans && s.trans.from >= 0) {
+          const f = s.trans.from;
+          drawScene(
+            f,
+            s.t,
+            s,
+            1 - smooth(s.trans.p / 0.4),
+            TL.scenes[f].beats.map(() => 1)
+          );
+        }
+        drawScene(s.scene, s.t, s, s.trans ? smooth((s.trans.p - 0.6) / 0.4) : 1, s.p);
+      },
+      resize(w, h) {
+        W = Math.max(1, w);
+        H = Math.max(1, h);
+      },
+      hideGlyphs(on) {
+        layer.classList.toggle('eo-hide', !!on);
+      },
+      // visible groups and labels with their screen rectangles (CSS pixels)
+      boxes() {
+        const out = [];
+        shown.forEach((i) => {
+          scenes[i].groups.forEach((gr) => {
+            if (+gr.last > 0.5) {
+              const pr = gr.patch.getBoundingClientRect();
+              // one entry per paragraph: a big number and its small caption need different ratios
+              gr.blocks.forEach((b, n) => {
+                if (!b.words.length) return;
+                const wr = b.words.map((w) => w.getBoundingClientRect());
+                out.push({
+                  key: i + ':' + gr.beat + ':' + gr.pos + ':' + n,
+                  text: b.text,
+                  kind: b.kind,
+                  rect: b.words[0].parentNode.getBoundingClientRect(),
+                  patch: pr,
+                  alpha: gr.alpha * +gr.last,
+                  words: wr,
+                  el: b.words[0],
+                });
+              });
+            }
+          });
+          scenes[i].labels.forEach((lb, k) => {
+            if (lb.el.style.display !== 'none' && +lb.last > 0.5) {
+              const r = lb.el.getBoundingClientRect();
+              out.push({
+                key: i + ':label:' + k,
+                text: lb.txt,
+                kind: lb.data.kind,
+                rect: r,
+                patch: r,
+                alpha: PATCH.label * +lb.last,
+                words: [r],
+                el: lb.el,
+              });
+            }
+          });
+        });
+        return out;
+      },
+      contrast() {
+        const px = host && host.ok ? host.pixels() : null;
+        const rootR = layer.getBoundingClientRect();
+        const sx = px ? px.w / rootR.width : 1,
+          sy = px ? px.h / rootR.height : 1;
+        const lum = DHS.gl.relLum,
+          con = DHS.gl.contrast;
+        // with no picture (no WebGL2), the fallback background's lightest colour
+        const fallback = [0x1b, 0x1c, 0x22];
+        return X.boxes().map((b) => {
+          const cs = G.getComputedStyle(b.el),
+            ink = cs.color.match(/[\d.]+/g).map(Number);
+          // the text's own opacity (fades, dimmed labels, a lighter source line), up to the layer
+          let op = 1;
+          for (let e = b.el; e && e !== layer; e = e.parentElement) op *= +G.getComputedStyle(e).opacity;
+          const size = parseFloat(cs.fontSize),
+            bold = +cs.fontWeight >= 600;
+          const need = size >= 24 || (bold && size >= 18.66) ? 3 : 4.5;
+          let worst = Infinity,
+            against = '',
+            lo = Infinity,
+            hi = -Infinity;
+          const samples = [];
+          b.words.forEach((r) => {
+            const step = Math.max(1, Math.floor(Math.min(r.width, r.height) / 6));
+            for (let y = r.top; y <= r.bottom; y += step)
+              for (let x = r.left; x <= r.right; x += step) {
+                // inside the patch box the patch is solid (its soft edge lies outside, past the words)
+                const inside = x >= b.patch.left && x <= b.patch.right && y >= b.patch.top && y <= b.patch.bottom;
+                const a = inside ? b.alpha : 0;
+                let c = fallback;
+                if (px) {
+                  const X0 = Math.min(px.w - 1, Math.max(0, Math.round((x - rootR.left) * sx))),
+                    Y0 = Math.min(px.h - 1, Math.max(0, Math.round((y - rootR.top) * sy)));
+                  const k = ((px.h - 1 - Y0) * px.w + X0) * 4;
+                  c = [px.data[k], px.data[k + 1], px.data[k + 2]];
+                }
+                const bg = c.map((v) => v * (1 - a));
+                const l = lum(bg[0], bg[1], bg[2]);
+                lo = Math.min(lo, l);
+                hi = Math.max(hi, l);
+                samples.push([bg, l]);
+              }
+          });
+          samples.forEach(([bg, l]) => {
+            // text drawn at opacity op over this pixel (CSS blends in sRGB)
+            const t = ink.slice(0, 3).map((v, i) => v * op + bg[i] * (1 - op));
+            const r = con(lum(t[0], t[1], t[2]), l);
+            if (r < worst) {
+              worst = r;
+              against = l >= (lo + hi) / 2 ? 'brightest' : 'darkest';
+            }
+          });
+          return {
+            key: b.key,
+            text: b.text,
+            kind: b.kind,
+            ratio: worst,
+            need,
+            against,
+            opacity: +op.toFixed(3),
+            pass: worst >= need,
+          };
+        });
+      },
+    };
+    return X;
+  }
+
+  DHS.essayText = { create, PATCH };
+})(globalThis);
+
+</script>
+    <script>
+/* EOMD kit: essay/player.js. Copyright (C) 2026 Bryan Patrick Murphy. SPDX-License-Identifier: AGPL-3.0-only
+   Copied from engine/src/essay/player.js (https://github.com/BPMData/EOMD) by tools/build_kit.py: change the source in EOMD, not this copy. */
+/* ESSAY PLAYER: the shell around a motion essay (a sourced essay that plays like a film). It owns time, controls and
+   links; the picture (DHS.gl.host) and the words (DHS.essayText) draw what it tells them. Needs DHS.beats; uses
+   DHS.gl.host and DHS.essayText when they are inlined, and still plays the words without them (or without WebGL2).
+
+   const E = DHS.essay.mount(essay, { root: document.body, sound: null });
+   essay: { title, subtitle, lang, lens: knobs | null, scenes: [{ id, chapter, scene: 'bars', data: {...},
+            transition: 'crossfade' | { type, dur }, beats: [{ dur, delay, hold, text: [{ pos, kind, text }] }] }] }
+
+   Viewer controls:
+     click, Space, Right arrow, Page Down, swipe left     next beat (finishes the current one first)
+     right-click, Left arrow, Page Up, Backspace, swipe   back (runs back 2.4x faster than it came)
+     A  play by itself / wait for clicks     K  pause     .  black screen     F  full screen     ?  help card
+     Home / End    first / last beat;  #scene-beat links (e.g. #bars-2) open at that beat; the back button works.
+   Controls are hidden until the mouse moves or the screen is tapped, and fade after 3 s.
+
+   Sound (optional): opts.sound = { start(audioContext), update(t, playing) }. With it, the start screen offers
+   "Begin with sound" and "Begin silently"; without it, just "Begin".
+
+   Test hooks (stills, fresh-eyes review, MP4): E.seek(scene, beat, t), E.trans(scene, p), E.perf(scene), E.state(),
+   E.textBoxes(), E.hideGlyphs(on). Also on window.EOMD_ESSAY. Add ?manual to the URL to start paused with no start
+   screen (what the stills and MP4 tools use). */
+(function (G) {
+  'use strict';
+  const DHS = (G.DHS = G.DHS || {});
+  const doc = G.document;
+
+  const CSS = `
+.eo-root{position:fixed;inset:0;background:var(--eo-bg,#050506);color:var(--eo-ink,#f3f0e8);overflow:hidden;
+ font-family:var(--eo-font,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);-webkit-tap-highlight-color:transparent;
+ user-select:none;-webkit-user-select:none;touch-action:none}
+.eo-root.eo-nogl{background:var(--eo-fallback-bg,radial-gradient(120% 90% at 50% 40%,#1b1c22 0%,#08080a 70%))}
+.eo-gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+.eo-black{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s}
+.eo-black.on{opacity:1}
+.eo-ui{position:absolute;left:0;right:0;bottom:0;padding:0 max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+ opacity:1;transition:opacity .5s;background:linear-gradient(transparent,rgba(0,0,0,.55));padding-top:40px}
+.eo-root:not(.eo-on) .eo-ui{display:none}
+.eo-idle .eo-ui{opacity:0;pointer-events:none}.eo-idle{cursor:none}
+.eo-bar{display:flex;gap:6px;height:18px;align-items:center;cursor:pointer}
+.eo-seg{position:relative;height:4px;background:rgba(255,255,255,.22);border-radius:2px;overflow:hidden}
+.eo-seg i{position:absolute;inset:0;right:auto;background:var(--eo-accent,#e9e4d8);width:0}
+.eo-row{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:14px}
+.eo-row button,.eo-start button,.eo-help button{font:inherit;color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.28);
+ border-radius:6px;padding:7px 12px;cursor:pointer;min-height:36px}
+.eo-row button:hover,.eo-start button:hover{background:rgba(255,255,255,.18)}
+.eo-row button:focus-visible,.eo-start button:focus-visible,.eo-help button:focus-visible{outline:2px solid var(--eo-accent,#e9e4d8);outline-offset:2px}
+.eo-where{flex:1;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eo-start,.eo-help{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;
+ text-align:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));background:rgba(5,5,6,.82)}
+.eo-start h1{font-family:var(--eo-display,inherit);font-weight:500;font-size:clamp(28px,5vw,64px);margin:0 0 .3em;max-width:20ch;line-height:1.1}
+.eo-start p{margin:0 0 1.6em;opacity:.8;max-width:46ch;font-size:clamp(15px,1.6vw,20px);line-height:1.45}
+.eo-start .eo-go{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.eo-start button{font-size:18px;padding:12px 22px}
+.eo-start small{margin-top:1.6em;opacity:.6;font-size:13px}
+.eo-help[hidden],.eo-start[hidden],.eo-note[hidden]{display:none}
+.eo-help .eo-card{background:#111114;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:22px 26px;text-align:left;max-width:520px;font-size:15px;line-height:1.5}
+.eo-help h2{margin:0 0 .6em;font-size:18px;font-weight:600}
+.eo-help dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 1em}
+.eo-help dt{font-weight:600;white-space:nowrap}.eo-help dd{margin:0;opacity:.85}
+.eo-note{position:absolute;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:min(560px,90vw);
+ background:rgba(0,0,0,.7);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:10px 14px;font-size:14px;line-height:1.4;text-align:center}
+.eo-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion: reduce){.eo-ui,.eo-black{transition:none}}
+`;
+
+  const el = (tag, cls, parent, html) => {
+    const e = doc.createElement(tag);
+    if (cls) e.className = cls;
+    if (html != null) e.innerHTML = html;
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const esc = (s) =>
+    String(s == null ? '' : s).replace(
+      /[&<>"]/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
+    );
+
+  // A plain words layer for when DHS.essayText isn't inlined: each beat's text, no positions or fades.
+  function plainText(root, TL, essay) {
+    const box = el('div', '', root);
+    box.style.cssText =
+      'position:absolute;left:8vw;right:8vw;bottom:18vh;font-size:clamp(18px,2.2vw,30px);line-height:1.4';
+    let last = '';
+    return {
+      render(s) {
+        const sc = essay.scenes[s.scene],
+          b = sc.beats && sc.beats[Math.max(0, s.beat)];
+        const html =
+          b && !s.trans
+            ? (b.text || []).map((x) => '<p>' + esc(typeof x === 'string' ? x : x.text) + '</p>').join('')
+            : '';
+        if (html !== last) box.innerHTML = last = html;
+      },
+      boxes: () => [],
+      hideGlyphs() {},
+    };
+  }
+
+  // series: one array of cell luminances (0..1) per frame at `fps`. A change is a swing of at least 0.1 from the last
+  // turning point with the darker side under 0.8; a flash is a pair of opposing changes (WCAG 2.3.1).
+  // Returns the most flashes in any one second in any cell, and the biggest frame-to-frame step.
+  function flashCount(series, fps = 60) {
+    let maxPerSecond = 0,
+      maxStep = 0;
+    const cells = series.length ? series[0].length : 0;
+    for (let c = 0; c < cells; c++) {
+      const changes = [];
+      let ext = series[0][c],
+        dir = 0;
+      for (let f = 1; f < series.length; f++) {
+        const v = series[f][c];
+        maxStep = Math.max(maxStep, Math.abs(v - series[f - 1][c]));
+        if ((dir > 0 && v > ext) || (dir < 0 && v < ext))
+          ext = v; // still moving the same way
+        else if (Math.abs(v - ext) >= 0.1 && Math.min(v, ext) < 0.8) {
+          changes.push(f);
+          dir = v > ext ? 1 : -1;
+          ext = v;
+        }
+      }
+      for (let a = 0; a < changes.length; a++) {
+        let b = a;
+        while (b + 1 < changes.length && changes[b + 1] - changes[a] < fps) b++;
+        maxPerSecond = Math.max(maxPerSecond, Math.floor((b - a + 1) / 2));
+      }
+    }
+    return { maxPerSecond, maxStep };
+  }
+
+  function mount(essay, opts = {}) {
+    const B = DHS.beats;
+    const root = el('div', 'eo-root', opts.root || doc.body);
+    if (essay.lang) root.lang = essay.lang;
+    if (!doc.getElementById('eo-css')) el('style', '', doc.head, CSS).id = 'eo-css';
+    const params = new URLSearchParams(G.location ? G.location.search : '');
+    const manual = params.has('manual');
+    const reducedMQ = G.matchMedia ? G.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+    const reduced = () => reducedMQ.matches || params.get('reduced') === '1';
+
+    // ---- picture
+    const canvas = el('canvas', 'eo-gl', root);
+    canvas.setAttribute('aria-hidden', 'true');
+    const lensKnobs = DHS.lens ? DHS.lens.fromQuery(G.location ? G.location.search : '', essay.lens || null) : null;
+    const host =
+      DHS.gl && DHS.gl.host && params.get('gl') !== '0'
+        ? DHS.gl.host(canvas, { essay, lens: lensKnobs, reduced })
+        : null;
+    const transDur = (type) =>
+      DHS.gl && DHS.gl.transitions && DHS.gl.transitions[type] ? DHS.gl.transitions[type].dur : 1;
+    const TL = B.compile(essay, { transDur });
+
+    // ---- words
+    const textRoot = el('div', 'eo-textroot', root);
+    textRoot.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+    textRoot.setAttribute('aria-hidden', 'true');
+    const text = DHS.essayText
+      ? DHS.essayText.create(textRoot, TL, essay, { reduced, host })
+      : plainText(textRoot, TL, essay);
+    const live = el('div', 'eo-sr', root); // screen readers hear each beat's words once
+    live.setAttribute('aria-live', 'polite');
+
+    const black = el('div', 'eo-black', root);
+    const note = el(
+      'div',
+      'eo-note',
+      root,
+      "This screen can't draw the moving pictures. The words and numbers still play."
+    );
+    note.setAttribute('role', 'status');
+    const nogl = () => {
+      root.classList.add('eo-nogl');
+      canvas.style.display = 'none';
+      note.hidden = false;
+    };
+    note.hidden = true;
+    if (!host || !host.ok) nogl();
+    if (host) host.onfail = nogl;
+
+    // ---- controls
+    const ui = el('div', 'eo-ui', root);
+    const bar = el('div', 'eo-bar', ui);
+    bar.setAttribute('role', 'slider');
+    bar.setAttribute('aria-label', 'Progress');
+    bar.tabIndex = -1;
+    const segs = TL.chapters.map((c) => {
+      const s = el('div', 'eo-seg', bar);
+      s.style.flex = String(Math.max(0.001, c.end - c.start));
+      s.title = c.name;
+      return { c, fill: el('i', '', s) };
+    });
+    const row = el('div', 'eo-row', ui);
+    const bBack = el('button', '', row, '&#8592;');
+    bBack.setAttribute('aria-label', 'Back');
+    const bPlay = el('button', '', row, 'Pause');
+    const bNext = el('button', '', row, '&#8594;');
+    bNext.setAttribute('aria-label', 'Next');
+    const where = el('div', 'eo-where', row);
+    const bAuto = el('button', '', row);
+    const bHelp = el('button', '', row, '?');
+    bHelp.setAttribute('aria-label', 'Keys and help');
+    const bFull = el('button', '', row, 'Full screen');
+
+    const help = el('div', 'eo-help', root);
+    help.hidden = true;
+    help.innerHTML = `<div class="eo-card" role="dialog" aria-label="Keys"><h2>Keys</h2><dl>
+<dt>Click, Space, &#8594;</dt><dd>Next</dd><dt>Right-click, &#8592;</dt><dd>Back</dd><dt>Swipe</dt><dd>Next or back</dd>
+<dt>A</dt><dd>Play by itself, or wait for clicks</dd><dt>K</dt><dd>Pause</dd><dt>.</dt><dd>Black screen</dd>
+<dt>F</dt><dd>Full screen</dd><dt>Home, End</dt><dd>First or last part</dd><dt>?</dt><dd>This card</dd></dl>
+<button type="button">Close</button></div>`;
+
+    const start = el('div', 'eo-start', root);
+    start.innerHTML =
+      `<h1>${esc(essay.title || '')}</h1>` +
+      (essay.subtitle ? `<p>${esc(essay.subtitle)}</p>` : '') +
+      `<div class="eo-go">${opts.sound ? '<button type="button" data-s="1">Begin with sound</button><button type="button" data-s="0">Begin silently</button>' : '<button type="button" data-s="0">Begin</button>'}</div>` +
+      `<small>Press ? for keys</small>`;
+    if (manual) {
+      start.hidden = true;
+      root.classList.add('eo-on', 'eo-idle'); // stills: no controls until the mouse moves
+    }
+
+    // ---- state
+    const clock = B.clock(60);
+    const st = {
+      started: manual,
+      playing: !manual,
+      auto: essay.autoplay !== false,
+      rate: 1,
+      stopAt: null,
+      target: null,
+      lastKey: '',
+      dirty: true,
+      audio: null,
+    };
+    const setAuto = (a) => {
+      st.auto = a;
+      bAuto.textContent = a ? 'Plays by itself' : 'Waits for clicks';
+      bAuto.setAttribute('aria-pressed', String(a));
+    };
+    setAuto(st.auto);
+    const setPlaying = (p) => {
+      st.playing = p;
+      bPlay.textContent = p ? 'Pause' : 'Play';
+    };
+
+    const S = () => TL.at(clock.t, { reduced: reduced() });
+    const fi = () => TL.flatIndex(clock.t);
+    const keyOf = (s) => TL.scenes[s.scene].id + '-' + (Math.max(0, s.beat) + 1);
+
+    // jump straight to a time (seeks, links, long backs)
+    const jump = (t) => {
+      clock.set(t);
+      st.target = null;
+      st.rate = 1;
+      st.dirty = true;
+    };
+    // where "next" plays to: finish the current beat; else play the next one in (its scene's transition first)
+    const next = (user = true) => {
+      const s = S(),
+        F = TL.flat,
+        k = fi(),
+        cur = F[k].B;
+      st.target = null;
+      st.rate = 1;
+      if (clock.t < cur.shown - 1e-3) jump(cur.shown);
+      else if (k + 1 < F.length) {
+        const n = F[k + 1];
+        jump(n.beat === 0 ? TL.scenes[n.scene].start : n.B.start);
+        st.stopAt = st.auto ? null : n.B.shown;
+      } else jump(TL.total);
+      st.nav = user;
+      setPlaying(true);
+      void s;
+    };
+    // back: run back at 2.4x to the previous beat, fully shown (jump if that would take more than 3 s)
+    const back = () => {
+      const F = TL.flat,
+        k = Math.max(0, fi() - 1);
+      const to = F[k].B.shown;
+      if (to >= clock.t) return jump(to);
+      st.nav = true;
+      if ((clock.t - to) / 2.4 > 3 || reduced()) jump(to);
+      else {
+        st.target = to;
+        st.rate = -2.4;
+      }
+      st.stopAt = st.auto ? null : to;
+      setPlaying(true);
+    };
+    const goBeat = (i, j, where = 'shown') => {
+      jump(TL.timeOf(i, j, where));
+      st.stopAt = null;
+    };
+    const fromHash = () => {
+      const m = /^#(.+)-(\d+)$/.exec((G.location && G.location.hash) || '');
+      if (!m) return false;
+      const i = TL.sceneIndex(decodeURIComponent(m[1]));
+      if (i < 0) return false;
+      goBeat(i, +m[2] - 1);
+      return true;
+    };
+
+    // ---- the frame
+    let lastKey = '',
+      lastLive = '';
+    const draw = () => {
+      const s = S();
+      if (host && host.ok) host.render(s);
+      text.render(s);
+      // progress, place, link
+      segs.forEach(
+        ({ c, fill }) =>
+          (fill.style.width = (100 * B.clamp01((s.t - c.start) / Math.max(1e-6, c.end - c.start))).toFixed(2) + '%')
+      );
+      bar.setAttribute('aria-valuenow', String(Math.round((100 * s.t) / TL.total)));
+      const key = keyOf(s);
+      if (key !== lastKey && st.started) {
+        lastKey = key;
+        const sc = TL.scenes[s.scene];
+        where.textContent =
+          (sc.chapter ? sc.chapter + ' · ' : '') + 'part ' + (s.scene + 1) + ' of ' + TL.scenes.length;
+        if (G.history && G.location && !manual) {
+          const url = '#' + encodeURIComponent(sc.id) + '-' + (Math.max(0, s.beat) + 1);
+          if (G.location.hash !== url) G.history[st.nav ? 'pushState' : 'replaceState'](null, '', url);
+        }
+        st.nav = false;
+        const b = essay.scenes[s.scene].beats && essay.scenes[s.scene].beats[Math.max(0, s.beat)];
+        const said = b ? (b.text || []).map((x) => (typeof x === 'string' ? x : x.text)).join(' ') : '';
+        if (said && said !== lastLive) live.textContent = lastLive = said;
+      }
+      if (opts.sound && st.audio) opts.sound.update(s.t, st.playing);
+    };
+
+    let prev = 0;
+    const frame = (now) => {
+      G.requestAnimationFrame(frame);
+      const dt = prev ? (now - prev) / 1000 : 0;
+      prev = now;
+      if (st.started && st.playing) {
+        const before = clock.t;
+        clock.advance(dt, st.rate);
+        if (st.target != null && clock.t <= st.target) {
+          clock.set(st.target);
+          st.target = null;
+          st.rate = 1;
+          if (!st.auto) setPlaying(false);
+        }
+        if (st.stopAt != null && clock.t >= st.stopAt && st.rate > 0) {
+          clock.set(st.stopAt);
+          st.stopAt = null;
+          setPlaying(false);
+        }
+        // waiting for clicks: stop when the current beat is fully shown
+        if (!st.auto && st.rate > 0 && st.stopAt == null) {
+          const cur = TL.flat[fi()].B;
+          if (before < cur.shown && clock.t >= cur.shown) {
+            clock.set(cur.shown);
+            setPlaying(false);
+          }
+        }
+        if (clock.t >= TL.total) {
+          clock.set(TL.total);
+          setPlaying(false);
+          bPlay.textContent = 'Play again';
+        }
+        if (clock.t !== before) st.dirty = true;
+      }
+      if (st.dirty) {
+        st.dirty = false;
+        draw();
+      }
+    };
+
+    // ---- resize (pixel density capped at 2, picture capped at 2560 x 1600)
+    const resize = () => {
+      const r = root.getBoundingClientRect();
+      let d = Math.min(2, G.devicePixelRatio || 1);
+      d = Math.min(d, 2560 / Math.max(1, r.width), 1600 / Math.max(1, r.height), d);
+      if (host && host.ok)
+        host.resize(Math.max(2, Math.round(r.width * d)), Math.max(2, Math.round(r.height * d)), r.width, r.height);
+      if (text.resize) text.resize(r.width, r.height);
+      st.dirty = true;
+    };
+    G.addEventListener('resize', resize);
+
+    // ---- input
+    let idleT = 0;
+    const wake = () => {
+      root.classList.remove('eo-idle');
+      G.clearTimeout(idleT);
+      idleT = G.setTimeout(() => {
+        if (help.hidden && st.started) root.classList.add('eo-idle');
+      }, 3000);
+    };
+    root.addEventListener('mousemove', wake);
+    const inUI = (e) => e.target.closest && e.target.closest('.eo-ui,.eo-help,.eo-start');
+    root.addEventListener('click', (e) => {
+      if (!st.started || inUI(e) || e.pointerType === 'touch') return;
+      next();
+    });
+    root.addEventListener('contextmenu', (e) => {
+      if (!st.started || inUI(e)) return;
+      e.preventDefault();
+      back();
+    });
+    let tx = null,
+      ty = 0;
+    root.addEventListener('touchstart', (e) => {
+      tx = e.touches[0].clientX;
+      ty = e.touches[0].clientY;
+    });
+    root.addEventListener('touchend', (e) => {
+      if (tx == null || !st.started) return;
+      const t = e.changedTouches[0],
+        dx = t.clientX - tx,
+        dy = t.clientY - ty;
+      tx = null;
+      if (inUI(e)) return;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) dx < 0 ? next() : back();
+      else wake(); // a tap shows the controls
+    });
+    const toggleHelp = (on = help.hidden) => {
+      help.hidden = !on;
+      if (on) help.querySelector('button').focus();
+      wake();
+    };
+    const fullscreen = () => {
+      if (doc.fullscreenElement) doc.exitFullscreen();
+      else if (root.requestFullscreen) root.requestFullscreen().catch(() => {});
+    };
+    G.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!st.started) return;
+      const k = e.key;
+      if (!help.hidden && (k === 'Escape' || k === '?')) return toggleHelp(false);
+      if (e.target.tagName === 'BUTTON' && (k === ' ' || k === 'Enter')) return;
+      const act = {
+        ' ': next,
+        ArrowRight: next,
+        PageDown: next,
+        Enter: next,
+        ArrowLeft: back,
+        PageUp: back,
+        Backspace: back,
+        a: () => setAuto(!st.auto),
+        A: () => setAuto(!st.auto),
+        k: () => setPlaying(!st.playing),
+        K: () => setPlaying(!st.playing),
+        '.': () => black.classList.toggle('on'),
+        f: fullscreen,
+        F: fullscreen,
+        '?': () => toggleHelp(),
+        h: () => toggleHelp(),
+        Home: () => goBeat(0, 0),
+        End: () => goBeat(TL.scenes.length - 1, 1e9),
+      }[k];
+      if (act) {
+        e.preventDefault();
+        act();
+        wake();
+      }
+    });
+    bBack.onclick = () => back();
+    bNext.onclick = () => next();
+    bPlay.onclick = () => {
+      if (clock.t >= TL.total) jump(0);
+      setPlaying(!st.playing);
+    };
+    bAuto.onclick = () => setAuto(!st.auto);
+    bHelp.onclick = () => toggleHelp();
+    bFull.onclick = fullscreen;
+    help.querySelector('button').onclick = () => toggleHelp(false);
+    bar.addEventListener('click', (e) => {
+      const r = bar.getBoundingClientRect(),
+        x = (e.clientX - r.left) / r.width;
+      // the segments have gaps, so find the chapter under the pointer and the fraction inside it
+      let t = x * TL.total;
+      for (const { c } of segs) {
+        const sr = segs.find((q) => q.c === c).fill.parentNode.getBoundingClientRect();
+        if (e.clientX >= sr.left - 3 && e.clientX <= sr.right + 3)
+          t = c.start + B.clamp01((e.clientX - sr.left) / sr.width) * (c.end - c.start);
+      }
+      const k = TL.flatIndex(t);
+      st.nav = true;
+      goBeat(TL.flat[k].scene, TL.flat[k].beat, 'shown');
+    });
+    G.addEventListener('popstate', () => fromHash());
+    G.addEventListener('hashchange', () => fromHash());
+
+    const begin = (withSound) => {
+      start.hidden = true;
+      st.started = true;
+      root.classList.add('eo-on');
+      if (withSound && opts.sound) {
+        try {
+          const AC = G.AudioContext || G.webkitAudioContext;
+          st.audio = new AC({ sampleRate: 48000 });
+          opts.sound.start(st.audio);
+        } catch (err) {
+          console.warn('essay: no sound', err);
+        }
+      }
+      if (!fromHash()) jump(0);
+      setPlaying(true);
+      if (!note.hidden) G.setTimeout(() => (note.hidden = true), 8000); // said once; then out of the words' way
+      fullscreen();
+      wake();
+    };
+    start.querySelectorAll('button').forEach((b) => (b.onclick = () => begin(b.dataset.s === '1')));
+
+    // ---- test hooks: repeatable stills of any beat or any point in a transition
+    const E = {
+      TL,
+      host,
+      // scene: index or id; beat: index (-1 = the start of its transition); t: seconds after the beat starts,
+      // or 'shown' (fully in) / 'end' (the last frame of its hold)
+      seek(scene, beat = 0, t = 'shown') {
+        const i = TL.sceneIndex(scene),
+          Sc = TL.scenes[i];
+        if (beat < 0) jump(Sc.start);
+        else {
+          const b = Sc.beats[Math.min(beat, Sc.beats.length - 1)];
+          jump(t === 'shown' ? b.shown : t === 'end' ? b.end - 1e-3 : b.start + t);
+        }
+        setPlaying(false);
+        draw();
+        return E.state();
+      },
+      // the transition into scene `scene` at progress p (0..1)
+      trans(scene, p) {
+        const Sc = TL.scenes[TL.sceneIndex(scene)];
+        jump(Sc.start + B.clamp01(p) * Sc.trans.dur * 0.99999);
+        setPlaying(false);
+        draw();
+        return E.state();
+      },
+      at(t) {
+        jump(t);
+        setPlaying(false);
+        draw();
+        return E.state();
+      },
+      // ms per frame for a scene (GPU finished each frame), drawn n times at its last beat
+      perf(scene, n = 60) {
+        if (!host || !host.ok) return null;
+        E.seek(scene, 1e9, 'shown');
+        const s = S();
+        const t0 = G.performance.now();
+        for (let f = 0; f < n; f++) {
+          host.render(Object.assign({}, s, { sceneT: s.sceneT + f / 60, t: s.t + f / 60 }));
+          host.finish(); // wait for the GPU each frame (reads one pixel: finish alone may not wait)
+        }
+        return (G.performance.now() - t0) / n;
+      },
+      // the 3-flashes-a-second rule (WCAG 2.3.1) for the transition into `scene`: the picture is stepped at 60 fps
+      // from 0.5 s before to 0.5 s after; in each cell of a 16 x 9 grid, a change is a swing in relative luminance
+      // of at least 0.1 with the darker side under 0.8, and a flash is two opposing changes
+      flashCheck(scene, cols = 16, rows = 9) {
+        if (!host || !host.ok) return null;
+        const Sc = TL.scenes[TL.sceneIndex(scene)],
+          t0 = Math.max(0, Sc.start - 0.5),
+          t1 = Math.min(TL.total, Sc.body + 0.5),
+          n = Math.round((t1 - t0) * 60);
+        const series = [];
+        for (let f = 0; f <= n; f++) {
+          host.render(TL.at(t0 + f / 60, { reduced: reduced() }));
+          series.push(host.lumaGrid(cols, rows));
+        }
+        const { maxPerSecond, maxStep } = flashCount(series);
+        draw();
+        return { maxPerSecond, maxStep, frames: series.length, pass: maxPerSecond <= 3 };
+      },
+      state() {
+        const s = S();
+        return {
+          t: s.t,
+          total: TL.total,
+          scene: s.scene,
+          id: s.id,
+          beat: s.beat,
+          trans: s.trans,
+          gl: !!(host && host.ok),
+          reduced: reduced(),
+        };
+      },
+      textBoxes: () => text.boxes(),
+      contrast: () => (text.contrast ? text.contrast() : []),
+      hideGlyphs: (on) => {
+        text.hideGlyphs(on);
+      },
+      next,
+      back,
+      begin,
+      setAuto,
+    };
+    G.EOMD_ESSAY = E;
+
+    resize();
+    if (manual) {
+      setPlaying(false);
+      draw();
+    }
+    G.requestAnimationFrame(frame);
+    return E;
+  }
+
+  DHS.essay = { mount, flashCount };
+})(globalThis);
+
+</script>
+    <script>
+/* DEMO ESSAY: placeholder content only. It shows what the kit's essay player can do; ProofEr owns real essays, their
+   copy, figures and design. Every number here is MADE UP and labelled so on screen. No real figures belong here:
+   those live in ProofEr's checked figures table. */
+// prettier-ignore
+const ESSAY = {
+  title: 'Placeholder Motion Essay',
+  subtitle: 'A demo of the EOMD kit. The words and numbers are placeholders, not facts.',
+  lang: 'en',
+  lens: { bloom: 0.12, threshold: 0.85, streak: 0, fringe: 0.3, vignette: 0.28, grain: 0.015, tone: 'none' },
+  scenes: [
+    {
+      id: 'opening', chapter: 'Opening', scene: 'field', data: { tint: [0.9, 0.86, 0.8] },
+      transition: { type: 'dip', dur: 2 },
+      beats: [
+        { dur: 2.4, text: [{ pos: 'chapter', kind: 'chapter', text: 'Placeholder chapter title' }] },
+        { dur: 1.6, text: [{ pos: 'center', kind: 'body', text: 'This sentence stands in for the opening line of an essay. A real essay brings its own words, word for word.' }] },
+      ],
+    },
+    {
+      id: 'bars', chapter: 'Part one', scene: 'bars',
+      data: { values: [12, 30, 21, 45, 8], labels: ['A', 'B', 'C', 'D', 'E'], max: 50, grow: 1, note: 'Made-up placeholder numbers' },
+      transition: { type: 'crossfade', dur: 2.2 },
+      beats: [
+        { dur: 1.2, text: [{ pos: 'top-left', kind: 'headline', text: 'Five made-up values' }] },
+        { dur: 3.2, text: [{ pos: 'top-left', kind: 'body', text: 'Each bar starts at zero and its height is exactly proportional to its value.' }] },
+        { dur: 1.6, focus: 3, text: [{ pos: 'top-left', kind: 'body', text: 'One bar can be brought forward while the others step back.' }] },
+      ],
+    },
+    {
+      id: 'tally', chapter: 'Part one', scene: 'tally',
+      data: { count: 640, cols: 40, grow: 1, box: [0.4, 0.3, 0.94, 0.76], note: 'Made-up placeholder count: one dot is one unit' },
+      transition: { type: 'wipe', dur: 1.8 },
+      beats: [
+        { dur: 1.2, text: [{ pos: 'bottom-left', kind: 'number', text: '640' }, { pos: 'bottom-left', kind: 'body', text: 'A made-up count, one dot for each unit.' }] },
+        { dur: 6, ease: 'linear', text: [{ pos: 'top-right', kind: 'body', text: 'The dots arrive slowly, at a steady pace, so the number has time to register.' }] },
+      ],
+    },
+    {
+      id: 'areas', chapter: 'Part two', scene: 'areas',
+      data: { values: [100, 400, 25], labels: ['Placeholder X', 'Placeholder Y', 'Placeholder Z'], note: 'Made-up placeholder numbers' },
+      transition: { type: 'dissolve', dur: 2.4 },
+      beats: [
+        { dur: 2.6, text: [{ pos: 'top-left', kind: 'headline', text: 'Areas, not widths' }] },
+        { dur: 1.4, text: [{ pos: 'top-left', kind: 'body', text: 'A circle with four times the value has four times the area, so it is twice as wide, not four times.' }] },
+      ],
+    },
+    {
+      id: 'quote', chapter: 'Part two', scene: 'field', data: { tint: [0.75, 0.8, 0.9], drift: 0.4 },
+      transition: { type: 'push', dur: 2 },
+      beats: [
+        { dur: 2, text: [{ pos: 'quote', kind: 'quote', text: '“A placeholder quotation sits here, set apart from the running text, with room around it.”' }, { pos: 'quote', kind: 'source', text: 'Placeholder source, placeholder date' }] },
+      ],
+    },
+    {
+      id: 'close', chapter: 'Close', scene: 'field', data: { tint: [0.9, 0.86, 0.8], drift: 0.2 },
+      transition: 'cut',
+      beats: [
+        { dur: 1.2, text: [{ pos: 'center', kind: 'body', text: 'A hard cut ends the essay on a still frame.' }] },
+        { dur: 1, text: [{ pos: 'bottom-left', kind: 'source', text: 'Sources: placeholder. A real essay lists every source here.' }] },
+      ],
+    },
+  ],
+};
+
+</script>
+    <script>
+      DHS.essay.mount(ESSAY, { root: document.body });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,155 @@
+// ESSAY QA: stills and checks for an essay player (the kit's DHS.essay), for fresh-eyes review (brief/CRAFT.md §11)
+// and before an MP4. Uses the player's test hooks (?manual, window.EOMD_ESSAY: seek, trans, perf, flashCheck, contrast).
+//   node tools/essay-qa.js <player.html> <outDir> [W H]
+// Writes to outDir:
+//   s<scene>-<id>-b<beat>-shown.png / -end.png   every beat, fully arrived and at the end of its hold
+//   s<scene>-<id>-trans-25.png / 50 / 75         every transition at 0.25, 0.5, 0.75
+//   report.md + report.json                      flash check per transition (3-per-second rule), WCAG contrast of
+//                                                every text block against the brightest and darkest picture under it
+//                                                (sampled through the beat), ms per frame per scene, page errors
+// Exit code 1 if anything fails (a page error, a flash, contrast under AA).
+const { chromium } = require('playwright');
+const path = require('path');
+const fs = require('fs');
+
+(async () => {
+  const [, , file, outDir, W = '1280', H = '720'] = process.argv;
+  if (!file || !outDir) {
+    console.log('usage: node tools/essay-qa.js <player.html> <outDir> [W H]');
+    process.exit(2);
+  }
+  fs.mkdirSync(outDir, { recursive: true });
+  const b = await chromium.launch({
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  const errors = [];
+  const open = async (query, opts = {}) => {
+    const p = await b.newPage({
+      viewport: { width: +W, height: +H },
+      reducedMotion: opts.reduced ? 'reduce' : 'no-preference',
+    });
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await p.goto('file://' + path.resolve(file) + query);
+    await p.waitForFunction('window.EOMD_ESSAY', null, { timeout: 30000 });
+    return p;
+  };
+  const p = await open('?manual');
+  const info = await p.evaluate(() => {
+    const E = window.EOMD_ESSAY;
+    return {
+      gl: !!(E.host && E.host.ok),
+      scenes: E.TL.scenes.map((S) => ({
+        id: S.id,
+        trans: S.trans,
+        beats: S.beats.map((B) => ({ start: B.start, shown: B.shown, end: B.end, hold: B.hold })),
+      })),
+      total: E.TL.total,
+    };
+  });
+  const report = {
+    file,
+    size: [+W, +H],
+    gl: info.gl,
+    total: info.total,
+    stills: [],
+    flashes: [],
+    contrast: [],
+    perf: [],
+    errors,
+  };
+  const name = (i, rest) => `s${String(i + 1).padStart(2, '0')}-${info.scenes[i].id}-${rest}.png`;
+
+  for (let i = 0; i < info.scenes.length; i++) {
+    const S = info.scenes[i];
+    if (S.trans.dur > 0)
+      for (const q of [0.25, 0.5, 0.75]) {
+        await p.evaluate(([i, q]) => window.EOMD_ESSAY.trans(i, q), [i, q]);
+        const f = name(i, 'trans-' + Math.round(q * 100));
+        await p.screenshot({ path: path.join(outDir, f) });
+        report.stills.push(f);
+      }
+    for (let j = 0; j < S.beats.length; j++) {
+      for (const w of ['shown', 'end']) {
+        await p.evaluate(([i, j, w]) => window.EOMD_ESSAY.seek(i, j, w), [i, j, w]);
+        const f = name(i, `b${j + 1}-${w}`);
+        await p.screenshot({ path: path.join(outDir, f) });
+        report.stills.push(f);
+      }
+      // contrast: sample through the beat (arrival done .. end of hold), keep the worst
+      const c = await p.evaluate(
+        ([i, j, B]) => {
+          const E = window.EOMD_ESSAY;
+          if (!E.contrast) return null;
+          const worst = {};
+          for (let k = 0; k <= 4; k++) {
+            E.at(B.shown + ((B.end - 1e-3 - B.shown) * k) / 4);
+            for (const r of E.contrast()) {
+              if (!worst[r.key] || r.ratio < worst[r.key].ratio) worst[r.key] = r;
+            }
+          }
+          return Object.values(worst);
+        },
+        [i, j, S.beats[j]]
+      );
+      if (c) c.forEach((r) => report.contrast.push(Object.assign({ scene: S.id, beat: j + 1 }, r)));
+    }
+    if (info.gl)
+      report.perf.push({ scene: S.id, msPerFrame: await p.evaluate((i) => window.EOMD_ESSAY.perf(i, 30), i) });
+  }
+  // flash check: each transition stepped at 60 fps (the picture only; the text layer is checked by its own rules)
+  if (info.gl) {
+    const small = await open('?manual');
+    await small.setViewportSize({ width: 320, height: 180 });
+    for (let i = 0; i < info.scenes.length; i++) {
+      if (!info.scenes[i].trans.dur) continue;
+      const r = await small.evaluate((i) => window.EOMD_ESSAY.flashCheck && window.EOMD_ESSAY.flashCheck(i), i);
+      if (r) report.flashes.push(Object.assign({ scene: info.scenes[i].id, type: info.scenes[i].trans.type }, r));
+    }
+    // reduced motion: the transitions the viewer actually gets
+    const red = await open('?manual', { reduced: true });
+    report.reducedMotion = await red.evaluate(() =>
+      window.EOMD_ESSAY.TL.scenes.map((S) =>
+        window.EOMD_ESSAY.host.transitionFor ? window.EOMD_ESSAY.host.transitionFor(S.trans.type) : S.trans.type
+      )
+    );
+  }
+  await b.close();
+
+  const bad = [];
+  if (errors.length) bad.push(errors.length + ' page error(s)');
+  report.flashes.filter((f) => !f.pass).forEach((f) => bad.push(`flash: ${f.scene} (${f.type}) ${f.maxPerSecond}/s`));
+  report.contrast
+    .filter((c) => !c.pass)
+    .forEach((c) =>
+      bad.push(`contrast: ${c.scene} beat ${c.beat} "${c.text}" ${c.ratio.toFixed(2)}:1 (needs ${c.need}:1)`)
+    );
+  report.pass = !bad.length;
+  fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
+  const md = [
+    `# Essay QA: ${path.basename(file)}`,
+    ``,
+    `${report.pass ? 'PASS' : 'FAIL'} · ${W}x${H} · WebGL2 ${info.gl ? 'yes' : 'no (fallback)'} · ${info.total.toFixed(1)} s · ${report.stills.length} stills`,
+    ...bad.map((x) => '- ' + x),
+    ``,
+    `## Flashes (at most 3 a second; WCAG 2.3.1, picture luminance in a 16x9 grid)`,
+    ...report.flashes.map(
+      (f) =>
+        `- ${f.scene} (${f.type}): ${f.maxPerSecond} per second, biggest step ${f.maxStep.toFixed(3)} ${f.pass ? 'ok' : 'FAIL'}`
+    ),
+    ``,
+    `## Contrast (worst frame of each beat; AA: 4.5:1, large text 3:1)`,
+    ...report.contrast.map(
+      (c) =>
+        `- ${c.scene} b${c.beat} ${c.kind} "${c.text.slice(0, 40)}": ${c.ratio.toFixed(2)}:1 against the ${c.against} pixel ${c.pass ? 'ok' : 'FAIL'}`
+    ),
+    ``,
+    `## Speed (ms a frame on this machine's GPU; SwiftShader in CI is far slower than a real one)`,
+    ...report.perf.map((x) => `- ${x.scene}: ${x.msPerFrame == null ? '-' : x.msPerFrame.toFixed(1)}`),
+    ``,
+    `Reduced motion transitions: ${(report.reducedMotion || []).join(', ')}`,
+  ].join('\n');
+  fs.writeFileSync(path.join(outDir, 'report.md'), md + '\n');
+  console.log(md);
+  process.exit(report.pass ? 0 : 1);
+})();

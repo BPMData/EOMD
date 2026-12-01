@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- Dev page for the demo essay: loads the engine sources directly. The single offline file is built by
+     tools/build_essay_demo.py. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Placeholder Motion Essay (dev)</title>
+  </head>
+  <body>
+    <script src="../src/essay/beats.js"></script>
+    <script src="../src/fx/lens.js"></script>
+    <script src="../src/gl/gl.js"></script>
+    <script src="../src/gl/transitions.js"></script>
+    <script src="../src/gl/scenes.js"></script>
+    <script src="../src/gl/host.js"></script>
+    <script src="../src/essay/text.js"></script>
+    <script src="../src/essay/player.js"></script>
+    <script src="essay.js"></script>
+    <script>
+      DHS.essay.mount(ESSAY, { root: document.body });
+    </script>
+  </body>
+</html>

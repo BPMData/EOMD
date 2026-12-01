@@ -1,10 +1,18 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "AGPL-3.0-only",
   "files": {
-    "CHANGELOG.md": "4bc8fa8ef1065d54aba8e337409917cbb415307fcdca164cb83a0e11710c5549",
-    "README.md": "b5ce6fc04654eaeeb5300f647d1ca2634b9aa6cbc8b1dd62b974b073eac97234",
+    "CHANGELOG.md": "1547225027831550678c749e1cc6cc195c6e38421145a77b1ec8193fd6eb1ef5",
+    "README.md": "fbcd43d6423fb02703a6f86599413863c50528e24bcb00919fd8543e9a51c914",
     "audio/dsp.js": "0d12522bbf01dce3ac69b2cc76e8a677ab396d422afbe642a58d566873d2992e",
-    "fx/lens.js": "c7dad14003011acc4677bd586be8a66aceeb438150f4d365c90e15d2a59d1176"
+    "essay/beats.js": "79fb73a34693ac610de6b29db1ba8f1d33940dc78c3d5abe18f30db63e6f7b74",
+    "essay/player.js": "fcf99547c7e11f7af0a37ada488dc7c4089951bc9f7a2e3c14658268118ed46e",
+    "essay/text.js": "da0e53ae511b540fe4abfb58afe8ca8e0cd516556c81e45149a775d6d2691e0c",
+    "fx/lens.js": "0eda5b4e85ea57131acdb7f90adb794744f29c29291e7cf5a03e8fbe0a41b674",
+    "gl/gl.js": "2a939e8ac5e4b9fec4e19f97dc6cf5694dd2b4c9c5c6701926ae241a969a84f6",
+    "gl/host.js": "c5396ec9d00f363a6553725ad1e00217340e6fff05bf4a003b9b56be4289b2c9",
+    "gl/scenes.js": "4239f4f922b99943b948686d0f29bac6a16d890f6178f54d558ae14287570e2f",
+    "gl/transitions.js": "66f9534be61589d62e150492234b9c9235ec75947deec7be5475bbc894047e92",
+    "tools/essay-qa.js": "73859d8f6ba709500dbebed8ff3b6621cd921e5fa59193e882f7cf576190d407"
   }
 }

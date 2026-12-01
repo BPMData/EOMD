@@ -12,6 +12,19 @@ background beds, presenter tools). Take their mechanisms, never their look or mu
 - Engine audio renders in slices on the main thread (`P.steps`, `P.runAsync`, `DHS.audio.renderAsync`). A blocked
   worker now falls back to it instead of going silent.
 
+**Kit v0.2.0 (Dec 1, 2026): the essay engine.** Beat model + fixed-step clock (§2), essay player shell (§5), test
+hooks + `engine/tools/essay-qa.js` (§6), WebGL2 toolkit, scene host, render-to-texture compositor and lens on a GPU
+texture (§1), six transitions (§1), HTML text over the picture (§3), and a demo essay with placeholder content
+(`players/essay-demo.html`, built by `tools/build_essay_demo.py`). Sources: `engine/src/essay/`, `engine/src/gl/`.
+
+**Next, in order** (not started):
+1. **GPU letter-by-letter type** (§3).
+2. **Sound hits and beds that know the cut** (§4), with the live-mix loudness plan; then the start screen's "Begin with
+   sound" gets a real sound (the shell already takes `opts.sound`).
+3. **MP4 export of an essay** (§6): `tools/html_to_mp4.py` stepping the fixed clock via `EOMD_ESSAY.at(t)`.
+4. **Presenter tools** (§5): notes (N), a second window (P), the scene grid (O), a talk timer.
+5. Adaptive quality and warm-up (§5); linked/portal transitions and scene snapshots (§1); scrambled headlines (§3).
+
 Ordered by what unblocks the most. Each item says where it would live. "Essay player" means the player shell EOMD
 builds for the kit (§0), which ProofEr uses for motion essays.
 
@@ -28,9 +41,9 @@ videos blur the line between interactive scrollytelling and video." Not yet: see
   **v0.1.0 built Nov 28** (lens, DSP with `P.steps`/`P.runAsync`; `tools/build_kit.py`, CI check): add each part
   below as it lands:
   - the lens;
-  - the GPU toolkit, scene host and shader scene cartridges (§1);
+  - the GPU toolkit, scene host and shader scene cartridges (§1): **v0.2.0**;
   - the DSP and sliced synthesis (`P.steps`, `P.runAsync`);
-  - the beat model and essay player shell (§2, §5);
+  - the beat model and essay player shell (§2, §5): **v0.2.0**;
   - GPU type (§3) and sound hits and beds (§4).
   Every file needs only the `DHS` namespace.
 - [ ] **`kit/KIT.json`: the kit's manifest, agreed with ProofEr (Nov 28).** ProofEr's sync script is being written
@@ -76,8 +89,8 @@ videos blur the line between interactive scrollytelling and video." Not yet: see
     the kit.
   - **ProofEr:** anything sourced: infographics, scrolling data essays, and motion essays.
   - **Test:** if a piece's claims need sources, it's ProofEr, however much it moves.
-- [ ] **No three.js.** The Last Boring Slide bundles it. Rebuild everything below in plain WebGL2, as the lens is.
-  Confirm this rule and add it to `engine/CLAUDE.md`.
+- [x] **No three.js.** The Last Boring Slide bundles it. Everything is plain WebGL2, as the lens is; the rule is in
+  `engine/CLAUDE.md` (Dec 1).
 
 **Merge triggers.** Re-merge into one repo with two front doors ("motion piece", "sourced piece") sharing one method
 folder and one engine when any of these happens:
@@ -89,18 +102,22 @@ Merging means keeping each front door's first-question context small (EOMD's is 
 tokens today).
 
 ## 1. The picture: GPU scenes and how they join
-- [ ] **Shader scenes.** Each scene is one fragment shader over the whole screen:
+- [x] **Shader scenes** (v0.2.0: `engine/src/gl/gl.js` preamble, `scenes.js` with field, bars, tally, areas and a
+  plain fallback). Each scene is one fragment shader over the whole screen:
   - it gets time, a smoothed beat value, the mouse, and one or two data values;
   - a shared GLSL preamble gives hash, value noise, fbm, distance-field shapes (box, capsule, torus, smooth min) and
     a fake studio light for reflections;
   - this is the "real object under studio light" look with no image files.
   Both files do this. Lives in: `engine/src/gl/` (new), with a fallback scene when a shader won't build.
-- [ ] **Render-to-texture compositor.** Draw the outgoing and incoming scenes into two buffers, run a transition
+- [x] **Render-to-texture compositor** (v0.2.0: `engine/src/gl/host.js`; `DHS.lens.create(knobs, { gl })` +
+  `drawTexture`). Draw the outgoing and incoming scenes into two buffers, run a transition
   shader between them, then the lens.
   - The lens gets an entry point that takes a GPU texture, so GPU scenes skip the 2D upload and keep their full
     floating-point range (AgX and halation work properly on real highlights).
   - Canvas 2D scenes keep working through the upload path.
-- [ ] **Transition library**, with timing as a function of transition progress:
+- [ ] **Transition library**, with timing as a function of transition progress. **v0.2.0 has six** (cut, crossfade,
+  dip, wipe, dissolve, push; `engine/src/gl/transitions.js`), each measured at 0 or 1 flashes a second. Still to
+  take, as mechanisms only:
   - from Q-Day: collapse (cell dissolve), ripple, tile flip, zoom-blur warp, slices. Q-Day also lists lens, glass,
     liquid, cube and burn, but never wrote them;
   - from The Last Boring Slide: fold, wash, flaps, slam (paper fibres), daybreak, line, tear, portal-in and
@@ -117,14 +134,14 @@ tokens today).
   shaders.
 
 ## 2. Time, beats and pacing
-- [ ] **Beat model.** A scene is a list of beats, each with `dur`, `delay` and `hold`.
+- [x] **Beat model** (v0.2.0: `engine/src/essay/beats.js`; back runs 2.4× faster in the player). A scene is a list of beats, each with `dur`, `delay` and `hold`.
   - Each beat has its own 0→1 progress that eases forward and runs back 2.4× faster when you go back.
   - `s.k(beat, t0, t1, ease)` times a move inside a beat.
   - It plays by itself (dur + hold, then next) or follows clicks.
   Lives in: the essay player.
-- [ ] **Reading-time pacing.** A beat's hold comes from its word count (Q-Day: 2.6 s + 0.31 s a word, kept between
+- [x] **Reading-time pacing** (v0.2.0). A beat's hold comes from its word count (Q-Day: 2.6 s + 0.31 s a word, kept between
   5.2 and 16 s). Client copy stays word for word; only the timing comes from the words.
-- [ ] **A pure function of time where possible.** Both files build up progress from frame to frame. For an MP4 and a
+- [x] **A pure function of time where possible** (v0.2.0: `DHS.beats.clock`, `DHS.beats.rng`). Both files build up progress from frame to frame. For an MP4 and a
   seamless loop, the essay player needs a fixed-step clock (1/60 s) that seek and export can replay exactly, and a
   seeded random generator in place of `Math.random`.
 
@@ -136,7 +153,8 @@ tokens today).
   - arrival styles: rise, blur, type, fade, scatter, track, drop, by letter, word or line, with stagger;
   - it can also sit inside a 3D scene.
   Lives in: `engine/src/gl/type.js`; later the gen `type` layer.
-- [ ] **HTML text over the picture** (Q-Day's way, for long copy and sources):
+- [x] **HTML text over the picture** (Q-Day's way, for long copy and sources). v0.2.0: `engine/src/essay/text.js`, all
+  but the scrambled headlines:
   - named positions (corners, centre, quote, chapter card, giant number);
   - a soft dark patch behind the text instead of glows;
   - words fading in one by one, and headlines that arrive scrambled and resolve;
@@ -165,7 +183,7 @@ tokens today).
   Yield inside long instrument notes if it shows on a slow machine.
 
 ## 5. Player, presenter and performance
-- [ ] **Essay player shell:**
+- [x] **Essay player shell** (v0.2.0: `engine/src/essay/player.js`; right-click goes back; no sound yet):
   - start screen with Begin with sound / Begin silently;
   - controls hidden until the mouse moves, fading after 3 s (both files use less);
   - progress bar with gaps between chapters;
@@ -183,15 +201,16 @@ tokens today).
 - [ ] **Warm-up:** a loading bar that runs every scene and transition once, off-screen, before the show (no stutter
   at the first cut). Scenes far from the current one shrink their buffers to 2×2 pixels; the next two scenes warm up
   ahead.
-- [ ] **No WebGL2:** the text and sound still play, with a plain note on screen (both files do this).
+- [x] **No WebGL2:** the text and sound still play, with a plain note on screen (both files do this).
 
 ## 6. Export and QA
-- [ ] **Test hooks for stepped and essay players:** `seek(scene, beat, t)`, `trans(scene, p)` and `perf(scene)`,
+- [x] **Test hooks for essay players** (v0.2.0: `window.EOMD_ESSAY`, `engine/tools/essay-qa.js`; stepped players
+  still use `?manual` + `advance()`): `seek(scene, beat, t)`, `trans(scene, p)` and `perf(scene)`,
   returning repeatable stills of any beat or any point in a transition. Used by fresh-eyes review
   (`brief/CRAFT.md` §11) and by `tools/html_to_mp4.py`.
 - [ ] **MP4 of an essay:** play by itself at a fixed step, capture frames, and lay in the offline render of the
   event log, frame-exact. Extends `tools/html_to_mp4.py`.
-- [ ] **Fresh-eyes review of transitions:** stills at 0.25, 0.5 and 0.75 of every transition, plus a flash-rate
+- [x] **Fresh-eyes review of transitions** (v0.2.0: `essay-qa.js` writes the stills and measures flashes): stills at 0.25, 0.5 and 0.75 of every transition, plus a flash-rate
   check.
 
 ## 7. Roll out what's already built
