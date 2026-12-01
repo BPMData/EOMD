@@ -1,6 +1,8 @@
 // Render the essay drone bed (src/audio/bed.js) to a WAV, to check it with ffmpeg (CLAUDE.md: ebur128, true peak).
 //   node tools/render-bed.js out.wav [knobs as JSON, e.g. '{"lufs":-36,"seed":7}']
 //   ffmpeg -nostats -i out.wav -filter_complex ebur128=peak=true:framelog=quiet -f null -
+//   ffmpeg -nostats -i out.wav -af highpass=f=300:p=2,highpass=f=300:p=2,ebur128=framelog=quiet -f null -
+// It also prints the small-speaker check: loudness above 300 Hz within 6 dB of the full band (exit code 1 if not).
 const fs = require('fs');
 // works from engine/tools (sources in ../src/audio) and from the kit's tools/ (copies in ../audio)
 const path = require('path');
@@ -32,3 +34,9 @@ fs.writeFileSync(out, buf);
 console.log(
   `${out}: ${r.seconds.toFixed(1)} s loop, ${r.lufs.toFixed(2)} LUFS (DSP), true peak ${r.truePeakDb.toFixed(2)} dBTP, gain ${r.gainDb.toFixed(1)} dB, ${Date.now() - t0} ms`
 );
+const gap = r.lufs - r.smallSpeakerLufs;
+console.log(
+  `small speakers: ${r.smallSpeakerLufs.toFixed(2)} LUFS above 300 Hz, ${gap.toFixed(1)} dB under the full band: ` +
+    (gap <= 6 ? 'ok' : 'FAIL (more than 6 dB: the bed lives in the bass, so phone and laptop speakers lose it)')
+);
+process.exitCode = gap <= 6 ? 0 : 1;
