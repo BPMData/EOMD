@@ -4,22 +4,28 @@
    links; the picture (DHS.gl.host) and the words (DHS.essayText) draw what it tells them. Needs DHS.beats; uses
    DHS.gl.host and DHS.essayText when they are inlined, and still plays the words without them (or without WebGL2).
 
-   const E = DHS.essay.mount(essay, { root: document.body, sound: null });
-   essay: { title, subtitle, lang, lens: knobs | null, scenes: [{ id, chapter, scene: 'bars', data: {...},
-            transition: 'crossfade' | { type, dur }, beats: [{ dur, delay, hold, text: [{ pos, kind, text }] }] }] }
+   DHS.essay.start(essay, { root: document.body })   // loads the language tracks, then mounts; or:
+   const E = DHS.essay.mount(essay, { root, tracks: { en: {...} }, sound });
+   essay: { lang, lens: knobs | null, sound: { bed: knobs } | null, autoplay, templates, scenes: [{ id, chapter,
+            scene: 'bars', data: {...}, transition: 'crossfade' | { type, dur }, beats: [{ dur, delay, hold }] }] }
+   The words come from per-language tracks (DHS.essayTrack: JSON keyed by scene id and beat; ?lang=es picks one,
+   and a language menu appears when there are several). Holds follow the active language's words.
 
    Viewer controls:
-     click, Space, Right arrow, Page Down, swipe left     next beat (finishes the current one first)
+     Space, K, the round button (top right, always shown)   pause / play
+     click, Right arrow, Page Down, Enter, swipe left      next beat (finishes the current one first)
      right-click, Left arrow, Page Up, Backspace, swipe   back (runs back 2.4x faster than it came)
-     A  play by itself / wait for clicks     K  pause     .  black screen     F  full screen     ?  help card
+     A  play by itself (the default) / wait for clicks    M  sound on / off    .  black screen    F  full screen
+     ?  help card
      Home / End    first / last beat;  #scene-beat links (e.g. #bars-2) open at that beat; the back button works.
    Controls are hidden until the mouse moves or the screen is tapped, and fade after 3 s.
 
-   Sound (optional): opts.sound = { start(audioContext), update(t, playing) }. With it, the start screen offers
-   "Begin with sound" and "Begin silently"; without it, just "Begin".
+   Sound (optional): essay.sound = { bed: knobs } plays DHS.bed's quiet drone; or opts.sound = { start(audioContext),
+   update(t, playing), setMuted(on), status }. With sound, the start screen offers "Begin with sound" and "Begin
+   silently", and the sound button (M) turns it on or off at any time; without it, just "Begin".
 
    Test hooks (stills, fresh-eyes review, MP4): E.seek(scene, beat, t), E.trans(scene, p), E.perf(scene), E.state(),
-   E.textBoxes(), E.hideGlyphs(on). Also on window.EOMD_ESSAY. Add ?manual to the URL to start paused with no start
+   E.flashCheck(scene), E.contrast(), E.layoutCheck(), E.setLang(lang). Also on window.EOMD_ESSAY. Add ?manual to the URL to start paused with no start
    screen (what the stills and MP4 tools use). */
 (function (G) {
   'use strict';
@@ -55,6 +61,14 @@
 .eo-start button{font-size:18px;padding:12px 22px}
 .eo-start small{margin-top:1.6em;opacity:.6;font-size:13px}
 .eo-help[hidden],.eo-start[hidden],.eo-note[hidden]{display:none}
+.eo-pp{position:absolute;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:48px;height:48px;border-radius:50%;
+ display:none;align-items:center;justify-content:center;padding:0;cursor:pointer;color:var(--eo-ink,#f3f0e8);background:rgba(0,0,0,.45);
+ border:1px solid rgba(255,255,255,.35);opacity:.75;transition:opacity .3s}
+.eo-pp svg{fill:currentColor}.eo-pp:hover,.eo-pp:focus-visible{opacity:1}.eo-pp:focus-visible{outline:2px solid var(--eo-accent,#e9e4d8);outline-offset:2px}
+.eo-on .eo-pp{display:flex}
+.eo-lang{font:inherit;color:inherit;background:#111114;border:1px solid rgba(255,255,255,.28);border-radius:6px;padding:6px 8px;min-height:36px}
+.eo-langrow{margin-top:1.2em}
+@media (max-width:600px){.eo-row{flex-wrap:wrap}.eo-where{flex-basis:100%;order:-1}.eo-row button{padding:6px 9px}}
 .eo-help .eo-card{background:#111114;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:22px 26px;text-align:left;max-width:520px;font-size:15px;line-height:1.5}
 .eo-help h2{margin:0 0 .6em;font-size:18px;font-weight:600}
 .eo-help dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 1em}
@@ -77,6 +91,37 @@
       /[&<>"]/g,
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
     );
+
+  // button and note words when DHS.essayTrack isn't inlined (it holds the full list, translatable per track)
+  const FALLBACK_UI = {
+    begin: 'Begin',
+    withSound: 'Begin with sound',
+    silently: 'Begin silently',
+    pause: 'Pause',
+    play: 'Play',
+    playAgain: 'Play again',
+    next: 'Next',
+    back: 'Back',
+    keys: 'Keys',
+    close: 'Close',
+    fullscreen: 'Full screen',
+    soundOn: 'Sound on',
+    soundOff: 'Sound off',
+    soundLoading: 'Preparing sound\u2026',
+    auto: 'Plays by itself',
+    waits: 'Waits for clicks',
+    part: 'part {n} of {total}',
+    pressKeys: 'Press ? for keys',
+    language: 'Language',
+    progress: 'Progress',
+    noGL: "This screen can't draw the moving pictures. The words and numbers still play.",
+    help: [
+      ['Space', 'Pause or play'],
+      ['Click, \u2192', 'Next'],
+      ['Right-click, \u2190', 'Back'],
+      ['?', 'This card'],
+    ],
+  };
 
   // A plain words layer for when DHS.essayText isn't inlined: each beat's text, no positions or fades.
   function plainText(root, TL, essay) {
@@ -130,137 +175,195 @@
     return { maxPerSecond, maxStep };
   }
 
-  function mount(essay, opts = {}) {
-    const B = DHS.beats;
+  function mount(source, opts = {}) {
+    const B = DHS.beats,
+      Tk = DHS.essayTrack;
     const root = el('div', 'eo-root', opts.root || doc.body);
-    if (essay.lang) root.lang = essay.lang;
     if (!doc.getElementById('eo-css')) el('style', '', doc.head, CSS).id = 'eo-css';
     const params = new URLSearchParams(G.location ? G.location.search : '');
     const manual = params.has('manual');
     const reducedMQ = G.matchMedia ? G.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
     const reduced = () => reducedMQ.matches || params.get('reduced') === '1';
 
+    // ---- words: the language's track, resolved into plain scenes (sequences expanded, sources paged)
+    const tracks = opts.tracks || (Tk ? Tk.fromPage(doc) : {});
+    const langs = Object.keys(tracks);
+    let lang = Tk ? Tk.pick(tracks, params.get('lang'), source.lang) : source.lang || 'en';
+    const resolveLang = (l) => {
+      const R = Tk ? Tk.resolve(source, tracks[l] || {}) : { essay: source, ui: FALLBACK_UI, warnings: [] };
+      R.warnings.forEach((w) => console.warn('essay:', w));
+      return R;
+    };
+    let R = resolveLang(lang),
+      essay = R.essay,
+      ui = R.ui;
+    root.lang = lang;
+
     // ---- picture
     const canvas = el('canvas', 'eo-gl', root);
     canvas.setAttribute('aria-hidden', 'true');
-    const lensKnobs = DHS.lens ? DHS.lens.fromQuery(G.location ? G.location.search : '', essay.lens || null) : null;
+    const lensKnobs = DHS.lens ? DHS.lens.fromQuery(G.location ? G.location.search : '', source.lens || null) : null;
     const host =
       DHS.gl && DHS.gl.host && params.get('gl') !== '0'
         ? DHS.gl.host(canvas, { essay, lens: lensKnobs, reduced })
         : null;
     const transDur = (type) =>
       DHS.gl && DHS.gl.transitions && DHS.gl.transitions[type] ? DHS.gl.transitions[type].dur : 1;
-    const TL = B.compile(essay, { transDur });
 
-    // ---- words
     const textRoot = el('div', 'eo-textroot', root);
     textRoot.style.cssText = 'position:absolute;inset:0;pointer-events:none';
-    textRoot.setAttribute('aria-hidden', 'true');
-    const text = DHS.essayText
-      ? DHS.essayText.create(textRoot, TL, essay, { reduced, host })
-      : plainText(textRoot, TL, essay);
     const live = el('div', 'eo-sr', root); // screen readers hear each beat's words once
     live.setAttribute('aria-live', 'polite');
-
     const black = el('div', 'eo-black', root);
-    const note = el(
-      'div',
-      'eo-note',
-      root,
-      "This screen can't draw the moving pictures. The words and numbers still play."
-    );
+    const note = el('div', 'eo-note', root);
     note.setAttribute('role', 'status');
+    note.hidden = true;
     const nogl = () => {
       root.classList.add('eo-nogl');
       canvas.style.display = 'none';
       note.hidden = false;
     };
-    note.hidden = true;
-    if (!host || !host.ok) nogl();
-    if (host) host.onfail = nogl;
+
+    // ---- sound: the essay's drone bed (DHS.bed) unless the page passes its own hook
+    const sound =
+      opts.sound || (source.sound && DHS.bed && DHS.dsp ? DHS.bed.sound(source.sound.bed || source.sound) : null);
+    if (sound && sound.prepare && !manual) sound.prepare().then(() => setSoundLabel());
 
     // ---- controls
-    const ui = el('div', 'eo-ui', root);
-    const bar = el('div', 'eo-bar', ui);
+    const ui0 = el('div', 'eo-ui', root);
+    const bar = el('div', 'eo-bar', ui0);
     bar.setAttribute('role', 'slider');
-    bar.setAttribute('aria-label', 'Progress');
     bar.tabIndex = -1;
-    const segs = TL.chapters.map((c) => {
-      const s = el('div', 'eo-seg', bar);
-      s.style.flex = String(Math.max(0.001, c.end - c.start));
-      s.title = c.name;
-      return { c, fill: el('i', '', s) };
-    });
-    const row = el('div', 'eo-row', ui);
+    const row = el('div', 'eo-row', ui0);
     const bBack = el('button', '', row, '&#8592;');
-    bBack.setAttribute('aria-label', 'Back');
-    const bPlay = el('button', '', row, 'Pause');
     const bNext = el('button', '', row, '&#8594;');
-    bNext.setAttribute('aria-label', 'Next');
     const where = el('div', 'eo-where', row);
+    const bSound = sound ? el('button', '', row) : null;
+    const langSel = langs.length > 1 ? el('select', 'eo-lang', row) : null;
     const bAuto = el('button', '', row);
     const bHelp = el('button', '', row, '?');
-    bHelp.setAttribute('aria-label', 'Keys and help');
-    const bFull = el('button', '', row, 'Full screen');
-
+    const bFull = el('button', '', row);
+    // the pause button stays on screen while the essay plays (controls fade; this doesn't)
+    const bPP = el('button', 'eo-pp', root);
     const help = el('div', 'eo-help', root);
     help.hidden = true;
-    help.innerHTML = `<div class="eo-card" role="dialog" aria-label="Keys"><h2>Keys</h2><dl>
-<dt>Click, Space, &#8594;</dt><dd>Next</dd><dt>Right-click, &#8592;</dt><dd>Back</dd><dt>Swipe</dt><dd>Next or back</dd>
-<dt>A</dt><dd>Play by itself, or wait for clicks</dd><dt>K</dt><dd>Pause</dd><dt>.</dt><dd>Black screen</dd>
-<dt>F</dt><dd>Full screen</dd><dt>Home, End</dt><dd>First or last part</dd><dt>?</dt><dd>This card</dd></dl>
-<button type="button">Close</button></div>`;
-
     const start = el('div', 'eo-start', root);
-    start.innerHTML =
-      `<h1>${esc(essay.title || '')}</h1>` +
-      (essay.subtitle ? `<p>${esc(essay.subtitle)}</p>` : '') +
-      `<div class="eo-go">${opts.sound ? '<button type="button" data-s="1">Begin with sound</button><button type="button" data-s="0">Begin silently</button>' : '<button type="button" data-s="0">Begin</button>'}</div>` +
-      `<small>Press ? for keys</small>`;
     if (manual) {
       start.hidden = true;
       root.classList.add('eo-on', 'eo-idle'); // stills: no controls until the mouse moves
     }
+    if (langSel)
+      langs.forEach((l) => {
+        const o = el('option', '', langSel);
+        o.value = l;
+        o.textContent = (tracks[l].name || l) + (tracks[l].draft ? ' (draft)' : '');
+      });
 
     // ---- state
     const clock = B.clock(60);
     const st = {
       started: manual,
       playing: !manual,
-      auto: essay.autoplay !== false,
+      auto: source.autoplay !== false,
       rate: 1,
       stopAt: null,
       target: null,
-      lastKey: '',
       dirty: true,
       audio: null,
+      soundOn: false,
+      nav: false,
+    };
+    let TL, text, segs;
+
+    const label = (b, txt, aria) => {
+      b.textContent = txt;
+      if (aria) b.setAttribute('aria-label', aria);
     };
     const setAuto = (a) => {
       st.auto = a;
-      bAuto.textContent = a ? 'Plays by itself' : 'Waits for clicks';
+      label(bAuto, a ? ui.auto : ui.waits);
       bAuto.setAttribute('aria-pressed', String(a));
     };
-    setAuto(st.auto);
+    const PP_PAUSE =
+      '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+    const PP_PLAY =
+      '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
     const setPlaying = (p) => {
       st.playing = p;
-      bPlay.textContent = p ? 'Pause' : 'Play';
+      const end = TL && clock.t >= TL.total;
+      bPP.innerHTML = p ? PP_PAUSE : PP_PLAY;
+      bPP.setAttribute('aria-label', p ? ui.pause : end ? ui.playAgain : ui.play);
+      bPP.title = bPP.getAttribute('aria-label') + ' (Space)';
+    };
+    const setSoundLabel = () => {
+      if (!bSound) return;
+      const busy = sound.status === 'rendering';
+      label(bSound, busy ? ui.soundLoading : st.soundOn ? ui.soundOn : ui.soundOff);
+      bSound.setAttribute('aria-pressed', String(st.soundOn));
+    };
+
+    // (re)build everything that holds words: timeline, words layer, progress bar, labels, start screen, help card
+    const build = () => {
+      TL = B.compile(essay, { transDur });
+      textRoot.innerHTML = '';
+      text = DHS.essayText
+        ? DHS.essayText.create(textRoot, TL, essay, { reduced, host })
+        : plainText(textRoot, TL, essay);
+      bar.innerHTML = '';
+      bar.setAttribute('aria-label', ui.progress);
+      segs = TL.chapters.map((c) => {
+        const sg = el('div', 'eo-seg', bar);
+        sg.style.flex = String(Math.max(0.001, c.end - c.start));
+        sg.title = essay.scenes[c.scene].chapterName || c.name;
+        return { c, sg, fill: el('i', '', sg) };
+      });
+      label(bBack, '←', ui.back);
+      label(bNext, '→', ui.next);
+      label(bHelp, '?', ui.keys);
+      label(bFull, ui.fullscreen);
+      if (langSel) {
+        langSel.value = lang;
+        langSel.setAttribute('aria-label', ui.language);
+      }
+      setAuto(st.auto);
+      setPlaying(st.playing);
+      setSoundLabel();
+      note.textContent = ui.noGL;
+      help.innerHTML =
+        `<div class="eo-card" role="dialog" aria-label="${esc(ui.keys)}"><h2>${esc(ui.keys)}</h2><dl>` +
+        ui.help.map(([k, d]) => `<dt>${esc(k)}</dt><dd>${esc(d)}</dd>`).join('') +
+        `</dl><button type="button">${esc(ui.close)}</button></div>`;
+      help.querySelector('button').onclick = () => toggleHelp(false);
+      start.innerHTML =
+        `<h1>${esc(essay.title || '')}</h1>` +
+        (essay.subtitle ? `<p>${esc(essay.subtitle)}</p>` : '') +
+        `<div class="eo-go">${sound ? `<button type="button" data-s="1">${esc(ui.withSound)}</button><button type="button" data-s="0">${esc(ui.silently)}</button>` : `<button type="button" data-s="0">${esc(ui.begin)}</button>`}</div>` +
+        (langSel ? '<div class="eo-langrow"></div>' : '') +
+        `<small>${esc(ui.pressKeys)}</small>`;
+      start.querySelectorAll('button').forEach((b) => (b.onclick = () => begin(b.dataset.s === '1')));
+      if (langSel) {
+        const s2 = langSel.cloneNode(true);
+        s2.value = lang;
+        s2.onchange = () => setLang(s2.value);
+        start.querySelector('.eo-langrow').appendChild(s2);
+      }
+      lastKey = '';
+      if (host && host.ok) host.setEssay(essay);
+      st.dirty = true;
     };
 
     const S = () => TL.at(clock.t, { reduced: reduced() });
     const fi = () => TL.flatIndex(clock.t);
-    const keyOf = (s) => TL.scenes[s.scene].id + '-' + (Math.max(0, s.beat) + 1);
 
-    // jump straight to a time (seeks, links, long backs)
     const jump = (t) => {
       clock.set(t);
       st.target = null;
       st.rate = 1;
       st.dirty = true;
     };
-    // where "next" plays to: finish the current beat; else play the next one in (its scene's transition first)
-    const next = (user = true) => {
-      const s = S(),
-        F = TL.flat,
+    // next: finish the current beat; else play the next one in (its scene's transition first)
+    const next = () => {
+      const F = TL.flat,
         k = fi(),
         cur = F[k].B;
       st.target = null;
@@ -271,9 +374,8 @@
         jump(n.beat === 0 ? TL.scenes[n.scene].start : n.B.start);
         st.stopAt = st.auto ? null : n.B.shown;
       } else jump(TL.total);
-      st.nav = user;
+      st.nav = true;
       setPlaying(true);
-      void s;
     };
     // back: run back at 2.4x to the previous beat, fully shown (jump if that would take more than 3 s)
     const back = () => {
@@ -290,8 +392,13 @@
       st.stopAt = st.auto ? null : to;
       setPlaying(true);
     };
-    const goBeat = (i, j, where = 'shown') => {
-      jump(TL.timeOf(i, j, where));
+    const togglePlay = () => {
+      if (clock.t >= TL.total) jump(0);
+      setPlaying(!st.playing);
+      wake();
+    };
+    const goBeat = (i, j, where2 = 'shown') => {
+      jump(TL.timeOf(i, j, where2));
       st.stopAt = null;
     };
     const fromHash = () => {
@@ -302,6 +409,49 @@
       goBeat(i, +m[2] - 1);
       return true;
     };
+    // switch language at the same scene and beat (the timeline changes: holds follow the new words)
+    const setLang = (l) => {
+      if (!tracks[l] || l === lang) return;
+      const s = S(),
+        id = s.id,
+        beat = Math.max(0, s.beat);
+      lang = l;
+      R = resolveLang(l);
+      essay = R.essay;
+      ui = R.ui;
+      root.lang = l;
+      build();
+      const i = TL.sceneIndex(id);
+      goBeat(i < 0 ? 0 : i, beat);
+      if (G.history && G.location && !manual) {
+        const u = new URL(G.location.href);
+        u.searchParams.set('lang', l);
+        G.history.replaceState(null, '', u.toString());
+      }
+      draw();
+    };
+    if (langSel) langSel.onchange = () => setLang(langSel.value);
+
+    // ---- sound
+    const ensureAudio = () => {
+      if (!sound || st.audio) return;
+      try {
+        const AC = G.AudioContext || G.webkitAudioContext;
+        st.audio = new AC({ sampleRate: 48000 });
+        const pr = sound.start(st.audio);
+        setSoundLabel();
+        if (pr && pr.then) pr.then(setSoundLabel);
+      } catch (err) {
+        console.warn('essay: no sound', err);
+      }
+    };
+    const setSound = (on) => {
+      if (!sound) return;
+      st.soundOn = on;
+      if (on) ensureAudio();
+      if (sound.setMuted) sound.setMuted(!on);
+      setSoundLabel();
+    };
 
     // ---- the frame
     let lastKey = '',
@@ -310,28 +460,35 @@
       const s = S();
       if (host && host.ok) host.render(s);
       text.render(s);
-      // progress, place, link
       segs.forEach(
         ({ c, fill }) =>
           (fill.style.width = (100 * B.clamp01((s.t - c.start) / Math.max(1e-6, c.end - c.start))).toFixed(2) + '%')
       );
       bar.setAttribute('aria-valuenow', String(Math.round((100 * s.t) / TL.total)));
-      const key = keyOf(s);
+      const key = TL.scenes[s.scene].id + '-' + (Math.max(0, s.beat) + 1);
       if (key !== lastKey && st.started) {
         lastKey = key;
-        const sc = TL.scenes[s.scene];
+        const sc = TL.scenes[s.scene],
+          spec = essay.scenes[s.scene];
         where.textContent =
-          (sc.chapter ? sc.chapter + ' · ' : '') + 'part ' + (s.scene + 1) + ' of ' + TL.scenes.length;
+          (spec.chapterName ? spec.chapterName + ' · ' : '') +
+          ui.part.replace('{n}', s.scene + 1).replace('{total}', TL.scenes.length);
         if (G.history && G.location && !manual) {
           const url = '#' + encodeURIComponent(sc.id) + '-' + (Math.max(0, s.beat) + 1);
           if (G.location.hash !== url) G.history[st.nav ? 'pushState' : 'replaceState'](null, '', url);
         }
         st.nav = false;
-        const b = essay.scenes[s.scene].beats && essay.scenes[s.scene].beats[Math.max(0, s.beat)];
-        const said = b ? (b.text || []).map((x) => (typeof x === 'string' ? x : x.text)).join(' ') : '';
+        const b = spec.beats && spec.beats[Math.max(0, s.beat)];
+        // the sources list is read where it is (its links are real); the live region says the rest once
+        const said = b
+          ? (b.text || [])
+              .filter((x) => !x.items)
+              .map((x) => (typeof x === 'string' ? x : x.text))
+              .join(' ')
+          : '';
         if (said && said !== lastLive) live.textContent = lastLive = said;
       }
-      if (opts.sound && st.audio) opts.sound.update(s.t, st.playing);
+      if (sound && st.audio && sound.update) sound.update(s.t, st.playing && st.soundOn);
     };
 
     let prev = 0;
@@ -364,7 +521,6 @@
         if (clock.t >= TL.total) {
           clock.set(TL.total);
           setPlaying(false);
-          bPlay.textContent = 'Play again';
         }
         if (clock.t !== before) st.dirty = true;
       }
@@ -374,13 +530,13 @@
       }
     };
 
-    // ---- resize (pixel density capped at 2, picture capped at 2560 x 1600)
+    // ---- resize (pixel density capped at 2, picture capped at 2560 x 1600 either way round)
     const resize = () => {
       const r = root.getBoundingClientRect();
-      let d = Math.min(2, G.devicePixelRatio || 1);
-      d = Math.min(d, 2560 / Math.max(1, r.width), 1600 / Math.max(1, r.height), d);
-      if (host && host.ok)
-        host.resize(Math.max(2, Math.round(r.width * d)), Math.max(2, Math.round(r.height * d)), r.width, r.height);
+      const big = Math.max(r.width, r.height),
+        small = Math.min(r.width, r.height);
+      const d = Math.min(2, G.devicePixelRatio || 1, 2560 / Math.max(1, big), 1600 / Math.max(1, small));
+      if (host && host.ok) host.resize(Math.max(2, Math.round(r.width * d)), Math.max(2, Math.round(r.height * d)));
       if (text.resize) text.resize(r.width, r.height);
       st.dirty = true;
     };
@@ -396,7 +552,7 @@
       }, 3000);
     };
     root.addEventListener('mousemove', wake);
-    const inUI = (e) => e.target.closest && e.target.closest('.eo-ui,.eo-help,.eo-start');
+    const inUI = (e) => e.target.closest && e.target.closest('.eo-ui,.eo-help,.eo-start,.eo-pp,a,select');
     root.addEventListener('click', (e) => {
       if (!st.started || inUI(e) || e.pointerType === 'touch') return;
       next();
@@ -432,13 +588,16 @@
       else if (root.requestFullscreen) root.requestFullscreen().catch(() => {});
     };
     G.addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (!st.started) return;
-      const k = e.key;
+      if (e.ctrlKey || e.metaKey || e.altKey || !st.started) return;
+      const k = e.key,
+        tag = e.target.tagName;
       if (!help.hidden && (k === 'Escape' || k === '?')) return toggleHelp(false);
-      if (e.target.tagName === 'BUTTON' && (k === ' ' || k === 'Enter')) return;
+      if ((tag === 'BUTTON' || tag === 'A') && (k === ' ' || k === 'Enter')) return;
+      if (tag === 'SELECT') return;
       const act = {
-        ' ': next,
+        ' ': togglePlay,
+        k: togglePlay,
+        K: togglePlay,
         ArrowRight: next,
         PageDown: next,
         Enter: next,
@@ -447,8 +606,8 @@
         Backspace: back,
         a: () => setAuto(!st.auto),
         A: () => setAuto(!st.auto),
-        k: () => setPlaying(!st.playing),
-        K: () => setPlaying(!st.playing),
+        m: () => setSound(!st.soundOn),
+        M: () => setSound(!st.soundOn),
         '.': () => black.classList.toggle('on'),
         f: fullscreen,
         F: fullscreen,
@@ -465,21 +624,15 @@
     });
     bBack.onclick = () => back();
     bNext.onclick = () => next();
-    bPlay.onclick = () => {
-      if (clock.t >= TL.total) jump(0);
-      setPlaying(!st.playing);
-    };
+    bPP.onclick = togglePlay;
     bAuto.onclick = () => setAuto(!st.auto);
     bHelp.onclick = () => toggleHelp();
     bFull.onclick = fullscreen;
-    help.querySelector('button').onclick = () => toggleHelp(false);
+    if (bSound) bSound.onclick = () => setSound(!st.soundOn);
     bar.addEventListener('click', (e) => {
-      const r = bar.getBoundingClientRect(),
-        x = (e.clientX - r.left) / r.width;
-      // the segments have gaps, so find the chapter under the pointer and the fraction inside it
-      let t = x * TL.total;
-      for (const { c } of segs) {
-        const sr = segs.find((q) => q.c === c).fill.parentNode.getBoundingClientRect();
+      let t = 0;
+      for (const { c, sg } of segs) {
+        const sr = sg.getBoundingClientRect();
         if (e.clientX >= sr.left - 3 && e.clientX <= sr.right + 3)
           t = c.start + B.clamp01((e.clientX - sr.left) / sr.width) * (c.end - c.start);
       }
@@ -494,27 +647,28 @@
       start.hidden = true;
       st.started = true;
       root.classList.add('eo-on');
-      if (withSound && opts.sound) {
-        try {
-          const AC = G.AudioContext || G.webkitAudioContext;
-          st.audio = new AC({ sampleRate: 48000 });
-          opts.sound.start(st.audio);
-        } catch (err) {
-          console.warn('essay: no sound', err);
-        }
-      }
+      if (withSound) setSound(true);
       if (!fromHash()) jump(0);
       setPlaying(true);
-      if (!note.hidden) G.setTimeout(() => (note.hidden = true), 8000); // said once; then out of the words' way
       fullscreen();
       wake();
+      if (!note.hidden) G.setTimeout(() => (note.hidden = true), 8000); // said once; then out of the words' way
     };
-    start.querySelectorAll('button').forEach((b) => (b.onclick = () => begin(b.dataset.s === '1')));
 
     // ---- test hooks: repeatable stills of any beat or any point in a transition
     const E = {
-      TL,
+      get TL() {
+        return TL;
+      },
+      get essay() {
+        return essay;
+      },
+      get lang() {
+        return lang;
+      },
+      langs,
       host,
+      sound,
       // scene: index or id; beat: index (-1 = the start of its transition); t: seconds after the beat starts,
       // or 'shown' (fully in) / 'end' (the last frame of its hold)
       seek(scene, beat = 0, t = 'shown') {
@@ -543,7 +697,7 @@
         draw();
         return E.state();
       },
-      // ms per frame for a scene (GPU finished each frame), drawn n times at its last beat
+      // ms per frame for a scene (waiting for the GPU each frame), drawn n times at its last beat
       perf(scene, n = 60) {
         if (!host || !host.ok) return null;
         E.seek(scene, 1e9, 'shown');
@@ -551,13 +705,12 @@
         const t0 = G.performance.now();
         for (let f = 0; f < n; f++) {
           host.render(Object.assign({}, s, { sceneT: s.sceneT + f / 60, t: s.t + f / 60 }));
-          host.finish(); // wait for the GPU each frame (reads one pixel: finish alone may not wait)
+          host.finish();
         }
         return (G.performance.now() - t0) / n;
       },
       // the 3-flashes-a-second rule (WCAG 2.3.1) for the transition into `scene`: the picture is stepped at 60 fps
-      // from 0.5 s before to 0.5 s after; in each cell of a 16 x 9 grid, a change is a swing in relative luminance
-      // of at least 0.1 with the darker side under 0.8, and a flash is two opposing changes
+      // from 0.5 s before to 0.5 s after; flashes counted per cell of a 16 x 9 grid (DHS.essay.flashCount)
       flashCheck(scene, cols = 16, rows = 9) {
         if (!host || !host.ok) return null;
         const Sc = TL.scenes[TL.sceneIndex(scene)],
@@ -584,28 +737,40 @@
           trans: s.trans,
           gl: !!(host && host.ok),
           reduced: reduced(),
+          lang,
+          playing: st.playing,
+          sound: sound ? sound.status : null,
         };
       },
       textBoxes: () => text.boxes(),
       contrast: () => (text.contrast ? text.contrast() : []),
-      hideGlyphs: (on) => {
-        text.hideGlyphs(on);
-      },
+      layoutCheck: () => (text.layoutCheck ? text.layoutCheck() : []),
+      hideGlyphs: (on) => text.hideGlyphs(on),
       next,
       back,
       begin,
       setAuto,
+      setLang,
+      setSound,
+      togglePlay,
     };
     G.EOMD_ESSAY = E;
 
+    build();
+    if (!host || !host.ok) nogl();
+    if (host) host.onfail = nogl;
     resize();
-    if (manual) {
-      setPlaying(false);
-      draw();
-    }
+    setPlaying(st.playing);
+    if (manual) draw();
     G.requestAnimationFrame(frame);
     return E;
   }
 
-  DHS.essay = { mount, flashCount };
+  // Loads the language tracks (inline JSON, or data-src when served over http), then mounts.
+  const start = async (essay, opts = {}) => {
+    const tracks = opts.tracks || (DHS.essayTrack ? await DHS.essayTrack.load(doc) : {});
+    return mount(essay, Object.assign({}, opts, { tracks }));
+  };
+
+  DHS.essay = { mount, start, flashCount };
 })(globalThis);

@@ -1,0 +1,157 @@
+{
+  "lang": "es",
+  "name": "Español",
+  "draft": true,
+  "title": "Ensayo animado de muestra",
+  "subtitle": "Una demostración del kit de EOMD. Las palabras y los números son de muestra, no son datos reales.",
+  "ui": {
+    "begin": "Empezar",
+    "withSound": "Empezar con sonido",
+    "silently": "Empezar sin sonido",
+    "pause": "Pausa",
+    "play": "Reproducir",
+    "playAgain": "Ver de nuevo",
+    "next": "Siguiente",
+    "back": "Atrás",
+    "keys": "Teclas",
+    "close": "Cerrar",
+    "fullscreen": "Pantalla completa",
+    "soundOn": "Sonido activado",
+    "soundOff": "Sonido desactivado",
+    "soundLoading": "Preparando el sonido…",
+    "auto": "Se reproduce solo",
+    "waits": "Espera clics",
+    "part": "parte {n} de {total}",
+    "pressKeys": "Pulsa ? para ver las teclas",
+    "language": "Idioma",
+    "progress": "Progreso",
+    "noGL": "Esta pantalla no puede mostrar las imágenes en movimiento. Las palabras y los números se siguen viendo.",
+    "noData": "sin dato",
+    "help": [
+      ["Espacio, K", "Pausa o reproducir"],
+      ["Clic, →", "Siguiente"],
+      ["Clic derecho, ←", "Atrás"],
+      ["Deslizar", "Siguiente o atrás"],
+      ["A", "Se reproduce solo o espera clics"],
+      ["M", "Sonido sí o no"],
+      [".", "Pantalla negra"],
+      ["F", "Pantalla completa"],
+      ["Inicio, Fin", "Primera o última parte"],
+      ["?", "Esta tarjeta"]
+    ]
+  },
+  "chapters": {
+    "opening": "Inicio",
+    "part1": "Primera parte",
+    "part2": "Segunda parte",
+    "sources": "Fuentes",
+    "close": "Cierre"
+  },
+  "fields": { "total": "Total de muestra", "part1": "Parte 1 de muestra", "part2": "Parte 2 de muestra" },
+  "text": {
+    "opening": {
+      "1": [{ "pos": "chapter", "kind": "chapter", "text": "Título de capítulo de muestra" }],
+      "2": [
+        {
+          "pos": "center",
+          "kind": "body",
+          "text": "Esta frase ocupa el lugar de la primera línea de un ensayo. Un ensayo real trae sus propias palabras, tal cual."
+        }
+      ]
+    },
+    "country": { "chapter": "{name}" },
+    "country#1": {
+      "1": [{ "pos": "top-left", "kind": "headline", "text": "{name}" }],
+      "2": [
+        {
+          "pos": "top-left",
+          "kind": "body",
+          "text": "Tres valores inventados para {name}. Cada barra empieza en cero; todas las filas comparten una escala."
+        }
+      ],
+      "3": [{ "pos": "top-left", "kind": "body", "text": "Una barra pasa al frente mientras las demás se apartan." }],
+      "note": "Números de muestra inventados"
+    },
+    "country#2": {
+      "1": [
+        {
+          "pos": "top-left",
+          "kind": "body",
+          "text": "Una parte inventada de {part1} dentro de un total inventado de {total}. Las áreas son proporcionales."
+        }
+      ],
+      "note": "Números de muestra inventados"
+    },
+    "tally": {
+      "1": [
+        { "pos": "bottom-left", "kind": "number", "text": "640" },
+        { "pos": "bottom-left", "kind": "body", "text": "Un recuento inventado, un punto por unidad." }
+      ],
+      "2": [
+        {
+          "pos": "top-right",
+          "kind": "body",
+          "text": "Los puntos llegan despacio, a un ritmo constante, para que el número tenga tiempo de calar."
+        }
+      ],
+      "note": "Recuento de muestra inventado: un punto es una unidad"
+    },
+    "areas": {
+      "1": [{ "pos": "top-left", "kind": "headline", "text": "Áreas, no anchos" }],
+      "2": [
+        {
+          "pos": "top-left",
+          "kind": "body",
+          "text": "Un círculo con el cuádruple del valor tiene el cuádruple del área, así que es el doble de ancho, no el cuádruple."
+        }
+      ],
+      "labels": ["Muestra X", "Muestra Y", "Muestra Z"],
+      "note": "Números de muestra inventados"
+    },
+    "quote": {
+      "1": [
+        {
+          "pos": "quote",
+          "kind": "quote",
+          "text": "«Aquí va una cita de muestra, separada del texto, con espacio a su alrededor.»"
+        },
+        { "pos": "quote", "kind": "source", "text": "Fuente de muestra, fecha de muestra" }
+      ]
+    },
+    "sources": {
+      "1": [{ "kind": "headline", "text": "Fuentes" }],
+      "2": [{ "kind": "headline", "text": "Fuentes (continuación)" }]
+    },
+    "takeaway": {
+      "1": [
+        {
+          "pos": "center",
+          "kind": "takeaway",
+          "text": "Una conclusión de muestra: la frase que el espectador debería llevarse."
+        }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "title": "Fuente de muestra uno",
+      "url": "https://example.org/placeholder-source-1",
+      "note": "Aquí va una breve explicación de lo que respalda esta fuente."
+    },
+    {
+      "title": "Fuente de muestra dos",
+      "url": "https://example.org/placeholder-source-2",
+      "note": "Cada título es un enlace que funciona en el reproductor HTML."
+    },
+    {
+      "title": "Fuente de muestra tres",
+      "url": "https://example.org/placeholder-source-3",
+      "note": "También se muestra el nombre del sitio, para quien vea una grabación."
+    },
+    {
+      "title": "Fuente de muestra cuatro",
+      "url": "https://example.org/placeholder-source-4",
+      "note": "Una lista larga se reparte en páginas, cada una el tiempo necesario para leerla."
+    }
+  ]
+}

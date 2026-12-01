@@ -1,6 +1,6 @@
 <!doctype html>
-<!-- Dev page for the demo essay: loads the engine sources directly. The single offline file is built by
-     tools/build_essay_demo.py. -->
+<!-- Dev page for the demo essay: loads the engine sources directly; the tracks load with fetch, so serve the repo
+     over http (python3 -m http.server) to use it. The single offline file is built by tools/build_essay_demo.py. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -8,7 +8,12 @@
     <title>Placeholder Motion Essay (dev)</title>
   </head>
   <body>
+    <script type="application/json" data-eo-track="en" data-src="tracks/en.json"></script>
+    <script type="application/json" data-eo-track="es" data-src="tracks/es.json"></script>
     <script src="../src/essay/beats.js"></script>
+    <script src="../src/essay/track.js"></script>
+    <script src="../src/audio/dsp.js"></script>
+    <script src="../src/audio/bed.js"></script>
     <script src="../src/fx/lens.js"></script>
     <script src="../src/gl/gl.js"></script>
     <script src="../src/gl/transitions.js"></script>
@@ -18,7 +23,7 @@
     <script src="../src/essay/player.js"></script>
     <script src="essay.js"></script>
     <script>
-      DHS.essay.mount(ESSAY, { root: document.body });
+      DHS.essay.start(ESSAY, { root: document.body });
     </script>
   </body>
 </html>

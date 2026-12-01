@@ -1,5 +1,39 @@
 # Kit changelog
 
+## 0.3.0 (2026-12-01)
+
+ProofEr's addendum for its first motion essay, which plays on viewers' own laptops, tablets and phones. Minor bump:
+new files and options. Essays written for 0.2.0 still play (words inside the essay still work). The one change in
+behaviour: Space now pauses and plays instead of going to the next beat.
+
+- **Portrait is a first-class layout.** Scenes lay out again when the screen is taller than wide: bars turn
+  horizontal (labels above, values at the end), dots and circles re-pack into a band across the middle, and corner
+  text goes full width above and below it. `essay-qa.js` is run at 390x844 and 1920x1080, and now flags words or
+  labels that overlap or are cut off (`E.layoutCheck()`).
+- **Plays by itself with a pause button that stays on screen** (top right, round), Space or K to pause and play.
+  Presenter notes and the scene grid are not part of the essay player.
+- `essay/track.js` (`DHS.essayTrack`): **on-screen words as a separate track**, one JSON per language, keyed by
+  scene id and beat number, loaded by the player (inline `<script type="application/json" data-eo-track="en">`, or
+  `data-src` over http). Holds come from the active language's words. `?lang=es` or a language menu picks the
+  track; switching keeps the place. Player buttons and notes are translatable (`ui`). Numbers are formatted for the
+  language.
+- **Data-driven scene templates:** `{ sequence: 'country', rows: [...], scale: 'all' }` turns every data row into a
+  short run of scenes from `essay.templates.country.steps` (each step: a scene, the row fields it charts, its
+  beats); the track's `{field}` placeholders are filled from the row. A missing value is drawn as nothing and
+  labelled `ui.noData`, never as zero.
+- `gl/scenes.js`: new **`nested`** scene (part of a whole: circles on one baseline, areas proportional). Bars take
+  `orient`; tally takes `boxPortrait`; `GL.band(aspect)` is the shared data area.
+- `audio/bed.js` (`DHS.bed`): **one quiet generative drone bed** on the DSP: a seamless loop (every partial and swell
+  a whole number of cycles), normalised to a loudness target (default -36 LUFS) and true-peak limited (-1.5 dBTP),
+  rendered in a background worker made from the inlined kit files (main-thread slices where workers are blocked),
+  starting as soon as the page loads (about 2 s of work for the default 30 s loop), so it is usually ready before
+  the viewer presses Begin. `essay.sound = { bed: knobs }`; the start screen
+  offers with sound or silently, and M or the sound button turns it on or off. Checked with ffmpeg: -36.0 LUFS,
+  true peak -26.8 dBTP. `tools/render-bed.js` writes it to a WAV (with the exact true peak) for that check.
+- **Sources chapter:** `{ id: 'sources', type: 'sources', perPage: 3 }` shows the track's sources as a list:
+  titles are working links (http/https, new tab), with the site's name and a short note, paged with reading-time
+  holds up to 40 s. Then the `takeaway` text kind for the closing statement.
+
 ## 0.2.0 (2026-12-01)
 
 The essay engine: what ProofEr needs to build its first motion essay. Minor bump: new files, and one new entry point
