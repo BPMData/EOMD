@@ -97,6 +97,37 @@
     };
   }
 
+  // series: one array of cell luminances (0..1) per frame at `fps`. A change is a swing of at least 0.1 from the last
+  // turning point with the darker side under 0.8; a flash is a pair of opposing changes (WCAG 2.3.1).
+  // Returns the most flashes in any one second in any cell, and the biggest frame-to-frame step.
+  function flashCount(series, fps = 60) {
+    let maxPerSecond = 0,
+      maxStep = 0;
+    const cells = series.length ? series[0].length : 0;
+    for (let c = 0; c < cells; c++) {
+      const changes = [];
+      let ext = series[0][c],
+        dir = 0;
+      for (let f = 1; f < series.length; f++) {
+        const v = series[f][c];
+        maxStep = Math.max(maxStep, Math.abs(v - series[f - 1][c]));
+        if ((dir > 0 && v > ext) || (dir < 0 && v < ext))
+          ext = v; // still moving the same way
+        else if (Math.abs(v - ext) >= 0.1 && Math.min(v, ext) < 0.8) {
+          changes.push(f);
+          dir = v > ext ? 1 : -1;
+          ext = v;
+        }
+      }
+      for (let a = 0; a < changes.length; a++) {
+        let b = a;
+        while (b + 1 < changes.length && changes[b + 1] - changes[a] < fps) b++;
+        maxPerSecond = Math.max(maxPerSecond, Math.floor((b - a + 1) / 2));
+      }
+    }
+    return { maxPerSecond, maxStep };
+  }
+
   function mount(essay, opts = {}) {
     const B = DHS.beats;
     const root = el('div', 'eo-root', opts.root || doc.body);
@@ -518,6 +549,24 @@
         host.finish();
         return (G.performance.now() - t0) / n;
       },
+      // the 3-flashes-a-second rule (WCAG 2.3.1) for the transition into `scene`: the picture is stepped at 60 fps
+      // from 0.5 s before to 0.5 s after; in each cell of a 16 x 9 grid, a change is a swing in relative luminance
+      // of at least 0.1 with the darker side under 0.8, and a flash is two opposing changes
+      flashCheck(scene, cols = 16, rows = 9) {
+        if (!host || !host.ok) return null;
+        const Sc = TL.scenes[TL.sceneIndex(scene)],
+          t0 = Math.max(0, Sc.start - 0.5),
+          t1 = Math.min(TL.total, Sc.body + 0.5),
+          n = Math.round((t1 - t0) * 60);
+        const series = [];
+        for (let f = 0; f <= n; f++) {
+          host.render(TL.at(t0 + f / 60, { reduced: reduced() }));
+          series.push(host.lumaGrid(cols, rows));
+        }
+        const { maxPerSecond, maxStep } = flashCount(series);
+        draw();
+        return { maxPerSecond, maxStep, frames: series.length, pass: maxPerSecond <= 3 };
+      },
       state() {
         const s = S();
         return {
@@ -551,5 +600,5 @@
     return E;
   }
 
-  DHS.essay = { mount };
+  DHS.essay = { mount, flashCount };
 })(globalThis);
