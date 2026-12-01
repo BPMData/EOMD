@@ -3,12 +3,13 @@
      { pos, kind, text }
    pos   center, chapter, quote (these three share the middle), lower-third, top-left, top-right, bottom-left,
          bottom-right. Several blocks of one beat at one position stack (a big number and its caption).
-   kind  body, headline, chapter, quote, source, number, note
+         sources: a list of { title, url, note }; titles are working links (http/https), with their site shown
+   kind  body, headline, chapter, quote, source, number, note, takeaway (the closing statement), sources
    The text is shown exactly as written; only its timing comes from it.
 
    Timing (a pure function of t, so seeks and stills match playback):
      - a beat's blocks at one position arrive word by word when the beat arrives (each word fades in over 0.6 s,
-       about 0.09 s apart; a number arrives whole);
+       about 0.09 s apart, closer for long text so all are in by the end of the beat's dur; a number arrives whole);
      - they stay until a later beat puts text at the same position (then they fade out over 0.5 s while the new
        text fades in), or until the scene ends (they fade out in the first 40% of the next transition);
      - prefers-reduced-motion: each group fades in whole over 0.3 s, nothing moves.
@@ -27,6 +28,8 @@
 
   const SLOT = { center: 'middle', chapter: 'middle', quote: 'middle' };
   const PATCH = {
+    sources: 0.6,
+    takeaway: 0.45,
     body: 0.55,
     headline: 0.5,
     chapter: 0.42,
@@ -34,10 +37,10 @@
     source: 0.55,
     number: 0.45,
     note: 0.55,
-    label: 0.5,
+    label: 0.68,
   };
   const CSS = `
-.eo-text{position:absolute;inset:0;pointer-events:none;color:var(--eo-ink,#f3f0e8);--m:max(5vw,env(safe-area-inset-left));--mt:max(8vh,env(safe-area-inset-top));--mb:calc(max(8vh,env(safe-area-inset-bottom)) + 44px)}
+.eo-text{position:absolute;inset:0;pointer-events:none;color:var(--eo-ink,#f3f0e8);--m:max(5vw,env(safe-area-inset-left));--mt:max(8vh,calc(env(safe-area-inset-top) + 66px));--mb:calc(max(8vh,env(safe-area-inset-bottom)) + 44px)}
 .eo-pos{position:absolute;display:grid}
 .eo-pos>.eo-g{grid-area:1/1;position:relative;padding:.9em 1.3em}
 .eo-g>.eo-patch{position:absolute;inset:0;z-index:-1;border-radius:1.4em;background:rgba(0,0,0,var(--a));box-shadow:0 0 2.6em 1.2em rgba(0,0,0,var(--a))}
@@ -63,7 +66,19 @@
  background:rgba(0,0,0,${PATCH.label});box-shadow:0 0 .9em .4em rgba(0,0,0,${PATCH.label})}
 .eo-lb.eo-k-value{font-weight:600;font-size:clamp(15px,.7vw + 1vmin,26px)}
 .eo-lb.eo-k-note{font-size:clamp(12px,.4vw + .8vmin,17px);opacity:.95}
-@media (max-width:700px){.eo-p-top-left,.eo-p-top-right,.eo-p-bottom-left,.eo-p-bottom-right{width:auto;left:var(--m);right:var(--m)}}
+.eo-text a{pointer-events:auto;color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.18em}
+.eo-text a:focus-visible{outline:2px solid var(--eo-accent,#e9e4d8);outline-offset:3px;border-radius:2px}
+.eo-p-sources{left:var(--m);top:var(--mt);bottom:var(--mb);width:min(44em,90vw);align-content:start}
+.eo-src{margin:.4em 0 0;padding-left:1.3em;font-size:clamp(15px,.55vw + .9vmin,22px);line-height:1.38}
+.eo-src li{margin:0 0 .75em}
+.eo-src-title{font-weight:600}
+.eo-src-site{font-size:.86em}
+.eo-src-note{display:block;margin-top:.15em}
+.eo-k-takeaway{font-family:var(--eo-display,inherit);font-size:clamp(26px,2.2vw + 2.2vmin,64px);line-height:1.2;font-weight:500}
+/* portrait phones and tablets: corner positions go full width (the data band sits between them) */
+@media (orientation:portrait){.eo-text{--m:max(6vw,env(safe-area-inset-left));--mt:max(6vh,calc(env(safe-area-inset-top) + 66px));--mb:calc(max(4vh,env(safe-area-inset-bottom)) + 92px)}
+ .eo-p-top-left,.eo-p-top-right,.eo-p-bottom-left,.eo-p-bottom-right{width:auto;left:var(--m);right:var(--m);text-align:left}
+ .eo-p-middle{width:88vw}.eo-pos>.eo-g{padding:.7em 1em}}
 `;
 
   const el = (tag, cls, parent) => {
@@ -84,7 +99,6 @@
       st.textContent = CSS;
     }
     const layer = el('div', 'eo-text', root);
-    layer.setAttribute('aria-hidden', 'true'); // the player's live region reads the words once
     let W = 1,
       H = 1;
 
@@ -113,23 +127,52 @@
           patch.style.setProperty('--a', String(alpha));
           const words = [],
             blocks = [];
-          byPos[pos].forEach((blk) => {
-            const kind = blk.kind || 'body',
-              p = el('p', 'eo-b eo-k-' + kind, g),
-              bw = [];
-            blocks.push({ kind, text: String(blk.text), words: bw });
-            // exact text: words become spans, the whitespace between them is kept as it was
-            String(blk.text)
+          // exact text: words become spans, the whitespace between them is kept as it was
+          const addWords = (parent, str, kind) => {
+            const bw = [];
+            String(str == null ? '' : str)
               .split(/(\s+)/)
               .forEach((part) => {
                 if (!part) return;
-                if (/^\s+$/.test(part)) return p.appendChild(doc.createTextNode(part));
-                const w = el('span', 'eo-w', p);
+                if (/^\s+$/.test(part)) return parent.appendChild(doc.createTextNode(part));
+                const w = el('span', 'eo-w', parent);
                 w.textContent = part;
                 words.push({ el: w, whole: kind === 'number', last: '' });
                 bw.push(w);
               });
+            blocks.push({ kind, text: String(str), words: bw });
+          };
+          byPos[pos].forEach((blk) => {
+            const kind = blk.kind || 'body';
+            if (blk.items) {
+              // a sources list: each title is a working link (http and https only), its site, and a short note
+              const ol = el('ol', 'eo-b eo-src', g);
+              blk.items.forEach((it) => {
+                const li = el('li', '', ol),
+                  ok = /^https?:\/\//i.test(it.url || '');
+                const t = el(ok ? 'a' : 'span', 'eo-src-title', li);
+                if (ok) {
+                  t.href = it.url;
+                  t.target = '_blank';
+                  t.rel = 'noopener noreferrer';
+                }
+                addWords(t, it.title, 'source-title');
+                if (ok) {
+                  li.appendChild(doc.createTextNode(' '));
+                  addWords(
+                    el('span', 'eo-src-site', li),
+                    new URL(it.url).hostname.replace(/^www\./, ''),
+                    'source-site'
+                  );
+                }
+                if (it.note) addWords(el('span', 'eo-src-note', li), it.note, 'source-note');
+              });
+              return;
+            }
+            addWords(el('p', 'eo-b eo-k-' + kind, g), blk.text, kind);
           });
+          // the sources list is read by screen readers where it is (links); other words come from the live region
+          if (!byPos[pos].some((b) => b.items)) g.setAttribute('aria-hidden', 'true');
           groups.push({
             pos: slot,
             beat: j,
@@ -141,6 +184,7 @@
             kind: kind0,
             text: byPos[pos].map((x) => x.text).join(' '),
             start: S.beats[j].arrive,
+            reveal: Math.max(1.2, S.beats[j].dur),
             out: null,
             last: '',
           });
@@ -183,7 +227,8 @@
         setOp(gr, gr.g, op);
         gr.g.style.visibility = op > 0 ? 'visible' : 'hidden';
         const n = gr.words.length,
-          stag = red ? 0 : Math.min(0.09, 2.2 / Math.max(1, n));
+          // every word is in by the time the beat has arrived (a long sources list reveals faster)
+          stag = red ? 0 : Math.min(0.09, Math.max(0, gr.reveal - 0.6) / Math.max(1, n - 1));
         gr.words.forEach((w, k) => setOp(w, w.el, red ? 1 : clamp01((t - gr.start - (w.whole ? 0 : k * stag)) / 0.6)));
       });
       // data labels
@@ -270,6 +315,41 @@
                 el: lb.el,
               });
             }
+          });
+        });
+        return out;
+      },
+      // problems a viewer would see: words or labels on top of each other, or cut off at the screen's edge
+      layoutCheck() {
+        const rootR = layer.getBoundingClientRect(),
+          out = [];
+        const items = [];
+        shown.forEach((i) => {
+          scenes[i].groups.forEach((gr) => {
+            if (+gr.last > 0.5)
+              items.push({ key: i + ':' + gr.beat + ':' + gr.pos, text: gr.text, r: gr.g.getBoundingClientRect() });
+          });
+          scenes[i].labels.forEach((lb, k) => {
+            if (lb.el.style.display !== 'none' && +lb.last > 0.5)
+              items.push({ key: i + ':label:' + k, text: lb.txt, r: lb.el.getBoundingClientRect(), label: true });
+          });
+        });
+        // groups have padding round their words: shrink them a little so touching patches aren't counted
+        const pad = (r, p) => ({ left: r.left + p, right: r.right - p, top: r.top + p, bottom: r.bottom - p });
+        items.forEach((a, n) => {
+          const r = a.r;
+          if (
+            r.left < rootR.left - 1 ||
+            r.top < rootR.top - 1 ||
+            r.right > rootR.right + 1 ||
+            r.bottom > rootR.bottom + 1
+          )
+            out.push({ problem: 'off screen', a: a.text });
+          items.slice(n + 1).forEach((b) => {
+            const A = pad(a.r, a.label ? 2 : 10),
+              Bb = pad(b.r, b.label ? 2 : 10);
+            if (A.left < Bb.right && Bb.left < A.right && A.top < Bb.bottom && Bb.top < A.bottom)
+              out.push({ problem: 'overlap', a: a.text, b: b.text });
           });
         });
         return out;

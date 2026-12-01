@@ -8,6 +8,7 @@
    H.resize(w, h)               drawing-buffer pixels
    H.lumaGrid(cols, rows)       mean relative luminance per screen cell of the last frame (flash checks)
    H.pixels()                   { w, h, data } of the last frame, RGBA bottom row first (contrast checks)
+   H.setEssay(essay)            the same essay in another language (labels and notes change)
    H.transitionFor(type)        the transition actually used (prefers-reduced-motion swaps some for a crossfade)
    H.finish(), H.onfail
    Scene shaders are built on first use; one that won't build falls back to the plain scene (logged once).
@@ -35,8 +36,8 @@ precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSe
 `;
 
   GL.host = (canvas, opts = {}) => {
-    const essay = opts.essay,
-      reduced = opts.reduced || (() => false);
+    let essay = opts.essay;
+    const reduced = opts.reduced || (() => false);
     const H = { ok: false, onfail: null };
     H.render = H.resize = H.finish = () => {};
     H.lumaGrid = () => null;
@@ -215,6 +216,11 @@ precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSe
           cnt[c]++;
         }
       return Array.from(sum, (s, i) => s / Math.max(1, cnt[i]));
+    };
+    // a new language: same scenes and data, new words (labels and notes); layouts are rebuilt
+    H.setEssay = (e) => {
+      essay = e;
+      layouts.clear();
     };
     H.labels = (s, aspect) => (GL.sceneLabels ? GL.sceneLabels(essay.scenes[s.scene], s.p, aspect) : []);
     canvas.addEventListener('webglcontextlost', (e) => {
