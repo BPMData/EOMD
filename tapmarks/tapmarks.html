@@ -1,0 +1,1957 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#121212" />
+    <title>Tap Marks</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23121212'/%3E%3Cpath d='M6 32h8l4-14 6 28 6-20 4 12 4-6h20' stroke='%23ffd500' stroke-width='4' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        --bg: #121212;
+        --panel: #1b1b1b;
+        --card: #202020;
+        --line: #333;
+        --fg: #f2f2f2;
+        --dim: #a8a8a8;
+        --accent: #ffd500;
+        --danger: #ff6b6b;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          15px/1.4 system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+      }
+      body {
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+          env(safe-area-inset-left);
+      }
+      button,
+      select,
+      input,
+      textarea {
+        font: inherit;
+        color: var(--fg);
+        background: var(--card);
+        border: 1px solid #3a3a3a;
+        border-radius: 6px;
+      }
+      button {
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      button:hover:not(:disabled) {
+        border-color: var(--accent);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      button.primary {
+        background: var(--accent);
+        color: #111;
+        border-color: var(--accent);
+        font-weight: 600;
+      }
+      select,
+      input[type='number'] {
+        padding: 4px 6px;
+      }
+      input[type='number'] {
+        width: 5.5em;
+      }
+      #bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+        padding: 10px 14px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--line);
+      }
+      .logo {
+        color: var(--accent);
+        letter-spacing: 0.08em;
+        font-weight: 800;
+        margin-right: 4px;
+      }
+      #fileName {
+        color: var(--dim);
+        max-width: 22em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #clock {
+        font-variant-numeric: tabular-nums;
+        font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        min-width: 13em;
+      }
+      .spacer {
+        flex: 1;
+      }
+      .switch {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        user-select: none;
+      }
+      .switch input {
+        width: 18px;
+        height: 18px;
+        accent-color: var(--accent);
+      }
+      #overview {
+        display: block;
+        width: 100%;
+        height: 56px;
+        cursor: pointer;
+        touch-action: none;
+        border-bottom: 1px solid var(--line);
+      }
+      #viewWrap {
+        position: relative;
+      }
+      #view {
+        display: block;
+        width: 100%;
+        touch-action: none;
+      }
+      #drop {
+        position: absolute;
+        inset: 12px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        border: 2px dashed #444;
+        border-radius: 12px;
+        color: var(--dim);
+        text-align: center;
+        padding: 16px;
+      }
+      #drop[hidden] {
+        display: none;
+      }
+      #drop b {
+        color: var(--fg);
+        font-size: 1.2rem;
+      }
+      body.dragging #drop {
+        border-color: var(--accent);
+        color: var(--fg);
+      }
+      #info {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 18px;
+        padding: 10px 14px;
+        background: var(--panel);
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+        min-height: 48px;
+      }
+      #selInfo {
+        font-variant-numeric: tabular-nums;
+      }
+      #selInfo button {
+        padding: 3px 10px;
+        margin-left: 6px;
+      }
+      #stats {
+        color: var(--dim);
+      }
+      #fixSettings {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      #fixSettings.off {
+        opacity: 0.45;
+      }
+      #lanes {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: 10px;
+        padding: 14px;
+      }
+      .lane {
+        background: var(--card);
+        border: 1px solid #2c2c2c;
+        border-left: 6px solid var(--c);
+        border-radius: 8px;
+        padding: 10px;
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 8px;
+        align-items: center;
+      }
+      .lane.picked {
+        border-color: var(--accent);
+        border-left-color: var(--c);
+      }
+      .keycap {
+        min-width: 44px;
+        height: 36px;
+        padding: 0 8px;
+        border-radius: 6px;
+        background: #2b2b2b;
+        border: 1px solid #4a4a4a;
+        border-bottom-width: 3px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .lane input[type='text'] {
+        width: 100%;
+        padding: 5px 7px;
+      }
+      .lane textarea {
+        grid-column: 1 / -1;
+        width: 100%;
+        min-height: 2.6em;
+        padding: 6px 7px;
+        resize: vertical;
+      }
+      .lane .row {
+        grid-column: 1 / -1;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        color: var(--dim);
+      }
+      .lane .row .grow {
+        flex: 1;
+      }
+      .lane input[type='color'] {
+        width: 32px;
+        height: 28px;
+        padding: 1px;
+      }
+      .lane button.del {
+        color: var(--danger);
+      }
+      #laneHint {
+        color: var(--dim);
+        padding: 4px 14px 16px;
+      }
+      #help {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.72);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        z-index: 10;
+      }
+      #help[hidden] {
+        display: none;
+      }
+      #help .box {
+        background: var(--panel);
+        border: 1px solid #3a3a3a;
+        border-radius: 12px;
+        max-width: 720px;
+        max-height: 90vh;
+        overflow: auto;
+        padding: 18px 22px;
+      }
+      #help h2 {
+        margin: 0 0 8px;
+        color: var(--accent);
+      }
+      #help h3 {
+        margin: 16px 0 6px;
+      }
+      #help table {
+        border-collapse: collapse;
+      }
+      #help td {
+        padding: 3px 12px 3px 0;
+        vertical-align: top;
+      }
+      #help td:first-child {
+        white-space: nowrap;
+        font-weight: 600;
+      }
+      #help p {
+        margin: 6px 0;
+      }
+      #toast {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        background: #2a2a2a;
+        border: 1px solid #444;
+        border-radius: 8px;
+        padding: 8px 14px;
+        opacity: 0;
+        transition: opacity 0.2s;
+        pointer-events: none;
+        max-width: 90vw;
+        z-index: 20;
+      }
+      #toast.show {
+        opacity: 1;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #toast {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header id="bar">
+      <span class="logo">TAP MARKS</span>
+      <button id="openBtn" class="primary">Open song</button>
+      <input type="file" id="audioIn" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" hidden />
+      <input type="file" id="jsonIn" accept=".json,application/json" hidden />
+      <span id="fileName">No song yet</span>
+      <button id="playBtn" disabled>&#9654; Play</button>
+      <span id="clock">0:00.000 / 0:00.000</span>
+      <label
+        >Speed
+        <select id="rate">
+          <option value="1">1&times;</option>
+          <option value="0.75">0.75&times;</option>
+          <option value="0.5">0.5&times;</option>
+        </select></label
+      >
+      <label class="switch" title="Move each tap onto the clear hit in the music it was meant for"
+        ><input type="checkbox" id="fixOn" checked /> Timing fix</label
+      >
+      <span class="spacer"></span>
+      <button id="saveBtn" disabled>Save marks</button>
+      <button id="loadBtn">Load marks</button>
+      <button id="copyBtn" disabled>Copy JSON</button>
+      <button id="undoBtn" disabled title="Ctrl+Z">Undo</button>
+      <button id="helpBtn">Keys and help</button>
+    </header>
+    <canvas id="overview" aria-label="Whole song: click to jump"></canvas>
+    <div id="viewWrap">
+      <canvas id="view" aria-label="Waveform and your marks"></canvas>
+      <div id="drop">
+        <b>Drop an MP3 or WAV here, or press Open song</b>
+        <span>Then press Enter to play, and tap any letter, number or Space at the moments you want marked.</span>
+        <span>Each key gets its own row. Nothing leaves this computer.</span>
+      </div>
+    </div>
+    <div id="info">
+      <span id="selInfo"></span>
+      <span id="stats"></span>
+      <span class="spacer"></span>
+      <span id="fixSettings">
+        <label title="How far a tap may move to reach a clear hit"
+          >Snap reach &plusmn; <input type="number" id="reach" min="10" max="300" step="10" value="100" /> ms</label
+        >
+        <label title="Move every tap earlier by this much before snapping (for taps that always land late)"
+          >My taps land late by <input type="number" id="offset" min="-300" max="300" step="5" value="0" /> ms</label
+        >
+      </span>
+    </div>
+    <section id="lanes"></section>
+    <div id="laneHint"></div>
+    <div id="help" hidden>
+      <div class="box" role="dialog" aria-label="Keys and help">
+        <h2>Tap Marks</h2>
+        <p>
+          Play a song and tap keys at the moments that matter. Each key is its own row, so Space can mean "snowflake
+          splash" and K can mean "the big shake". Write what each key means in its box below the waveform.
+        </p>
+        <h3>Keys</h3>
+        <table>
+          <tr>
+            <td>Enter</td>
+            <td>Play / pause</td>
+          </tr>
+          <tr>
+            <td>Any letter, number or Space</td>
+            <td>Drop a mark on that key's row. Hold the key to mark a long moment.</td>
+          </tr>
+          <tr>
+            <td>Backspace</td>
+            <td>Take back your last mark (or delete the picked one)</td>
+          </tr>
+          <tr>
+            <td>Delete</td>
+            <td>Delete the picked mark</td>
+          </tr>
+          <tr>
+            <td>&larr; &rarr;</td>
+            <td>Back / forward 2 seconds (with Shift: 10 seconds)</td>
+          </tr>
+          <tr>
+            <td>Home</td>
+            <td>Back to the start</td>
+          </tr>
+          <tr>
+            <td>, &nbsp; .</td>
+            <td>Nudge the picked mark 10 ms earlier / later (with Shift: 1 ms)</td>
+          </tr>
+          <tr>
+            <td>&minus; &nbsp; =</td>
+            <td>Zoom out / in (or the mouse wheel; Shift + wheel scrolls)</td>
+          </tr>
+          <tr>
+            <td>Ctrl+Z, Ctrl+Shift+Z</td>
+            <td>Undo, redo (Cmd on a Mac)</td>
+          </tr>
+          <tr>
+            <td>Esc</td>
+            <td>Unpick</td>
+          </tr>
+        </table>
+        <h3>Mouse</h3>
+        <p>
+          Click the waveform or the strip at the top to jump there. Drag a mark to move it. Right-click a mark to delete
+          it. Double-click a moved mark to hand it back to the timing fix. Click a key's button below to drop a mark at
+          the playhead (handy on a touch screen).
+        </p>
+        <h3>Timing fix</h3>
+        <p>
+          Everyone taps a little late or early. With Timing fix on, each tap moves to the clear hit in the music (a
+          drum, a sharp attack) that is within the snap reach, and stays where you pressed if there's no clear hit. Your
+          original press is always kept: a faint tick and line show where you actually pressed. The small marks under
+          the waveform are the clear hits it can snap to. Turn Timing fix off to use every tap exactly as pressed.
+        </p>
+        <h3>Saving</h3>
+        <p>
+          Your marks are kept in this browser for each song, so closing the page loses nothing. Save marks downloads a
+          .json file to keep or hand on; Load marks opens one again. The song itself is never put in the file.
+        </p>
+        <p><button id="helpClose" class="primary">Got it</button></p>
+      </div>
+    </div>
+    <div id="toast" role="status"></div>
+
+    <script>
+      (() => {
+        'use strict';
+        const $ = (id) => document.getElementById(id);
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const round3 = (x) => Math.round(x * 1000) / 1000;
+        const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+        const fmt = (t) => {
+          t = Math.max(0, t);
+          const m = Math.floor(t / 60);
+          const s = t - m * 60;
+          return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3);
+        };
+        const PALETTE = [
+          '#ffd500',
+          '#5ec8ff',
+          '#ff6fa5',
+          '#7ee07e',
+          '#ff9a3c',
+          '#b48cff',
+          '#4fe0d0',
+          '#ff5a5a',
+          '#e4e4e4',
+          '#c8e65a',
+          '#ff8cf0',
+          '#8ca8ff',
+        ];
+        const HOLD_MIN = 0.25; // a key held this long or longer records how long it was held
+        const CLEAR_C = 2.0; // an onset this many times above its neighbourhood counts as a clear hit
+        const CLEAR_S = 0.04; // and at least this strong against the loudest hit in the song
+
+        // ---------- state ----------
+        const S = {
+          buf: null,
+          name: '',
+          dur: 0,
+          mono: null,
+          lanes: [], // { key, label, note, color }
+          marks: [], // { id, key, tap, t, moved, hold }
+          fix: { on: true, reachMs: 100, offsetMs: 0 },
+          onsets: null, // [{ t, s, c }], sorted
+          analyzing: false,
+          sel: null,
+          lastMade: [],
+        };
+        let nextId = 1;
+        let undoStack = [];
+        let redoStack = [];
+
+        // ---------- small helpers ----------
+        let toastTimer = 0;
+        function toast(msg, ms = 2600) {
+          const el = $('toast');
+          el.textContent = msg;
+          el.classList.add('show');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+        }
+        function keyFromEvent(e) {
+          if (e.ctrlKey || e.metaKey || e.altKey) return null;
+          if (e.key === ' ' || e.code === 'Space') return 'Space';
+          if (e.key && e.key.length === 1 && /[a-z0-9]/i.test(e.key)) return e.key.toUpperCase();
+          return null;
+        }
+        const laneOf = (key) => S.lanes.find((l) => l.key === key);
+        const laneIndex = (key) => S.lanes.findIndex((l) => l.key === key);
+        const markById = (id) => S.marks.find((m) => m.id === id);
+        function ensureLane(key) {
+          let l = laneOf(key);
+          if (!l) {
+            const used = new Set(S.lanes.map((x) => x.color));
+            const color = PALETTE.find((c) => !used.has(c)) || PALETTE[S.lanes.length % PALETTE.length];
+            l = { key, label: '', note: '', color };
+            S.lanes.push(l);
+            renderLanes();
+          }
+          return l;
+        }
+
+        // ---------- undo ----------
+        function snapshot() {
+          return JSON.stringify({ lanes: S.lanes, marks: S.marks });
+        }
+        function checkpoint() {
+          undoStack.push(snapshot());
+          if (undoStack.length > 200) undoStack.shift();
+          redoStack = [];
+          $('undoBtn').disabled = false;
+        }
+        function restore(snap) {
+          const o = JSON.parse(snap);
+          // words typed into a key's boxes since then stay: undo is for marks and keys, not for typing
+          for (const l of o.lanes) {
+            const cur = laneOf(l.key);
+            if (cur) Object.assign(l, { label: cur.label, note: cur.note, color: cur.color });
+          }
+          S.lanes = o.lanes;
+          S.marks = o.marks;
+          if (S.sel != null && !markById(S.sel)) S.sel = null;
+          renderLanes();
+          changed(false);
+        }
+        function undo() {
+          if (!undoStack.length) return toast('Nothing to undo');
+          redoStack.push(snapshot());
+          restore(undoStack.pop());
+          $('undoBtn').disabled = !undoStack.length;
+          toast('Undone');
+        }
+        function redo() {
+          if (!redoStack.length) return toast('Nothing to redo');
+          undoStack.push(snapshot());
+          restore(redoStack.pop());
+          $('undoBtn').disabled = false;
+          toast('Redone');
+        }
+
+        // ---------- timing fix ----------
+        function clearOnsetsNear(t, reach) {
+          const o = S.onsets;
+          if (!o || !o.length) return [];
+          let lo = 0;
+          let hi = o.length;
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (o[mid].t < t - reach) lo = mid + 1;
+            else hi = mid;
+          }
+          const out = [];
+          for (let i = lo; i < o.length && o[i].t <= t + reach; i++) {
+            if (o[i].c >= CLEAR_C && o[i].s >= CLEAR_S) out.push(o[i]);
+          }
+          return out;
+        }
+        function snapTarget(r) {
+          const reach = S.fix.reachMs / 1000;
+          let best = null;
+          let bestScore = 0;
+          for (const o of clearOnsetsNear(r, reach)) {
+            const score = Math.min(o.c, 12) * Math.sqrt(o.s) * (1 - (0.6 * Math.abs(o.t - r)) / reach);
+            if (score > bestScore) {
+              bestScore = score;
+              best = o;
+            }
+          }
+          return best ? best.t : null;
+        }
+        function settle(m) {
+          if (m.moved) return;
+          if (!S.fix.on) {
+            m.t = m.tap;
+            m.fix = 'tapped';
+            return;
+          }
+          const r = clamp(m.tap - S.fix.offsetMs / 1000, 0, S.dur || Infinity);
+          const s = snapTarget(r);
+          m.t = s == null ? r : s;
+          m.fix = s == null ? 'tapped' : 'snapped';
+        }
+        function settleAll() {
+          S.marks.forEach(settle);
+        }
+        const fixOf = (m) => (m.moved ? 'moved' : m.fix || 'tapped');
+
+        // ---------- audio analysis: clear hits (onsets) ----------
+        function makeFFT(n) {
+          const levels = Math.round(Math.log2(n));
+          const rev = new Uint32Array(n);
+          for (let i = 0; i < n; i++) {
+            let r = 0;
+            let x = i;
+            for (let b = 0; b < levels; b++) {
+              r = (r << 1) | (x & 1);
+              x >>= 1;
+            }
+            rev[i] = r;
+          }
+          const cs = new Float64Array(n / 2);
+          const sn = new Float64Array(n / 2);
+          for (let i = 0; i < n / 2; i++) {
+            cs[i] = Math.cos((2 * Math.PI * i) / n);
+            sn[i] = Math.sin((2 * Math.PI * i) / n);
+          }
+          return (re, im) => {
+            for (let i = 0; i < n; i++) {
+              const j = rev[i];
+              if (j > i) {
+                let t = re[i];
+                re[i] = re[j];
+                re[j] = t;
+                t = im[i];
+                im[i] = im[j];
+                im[j] = t;
+              }
+            }
+            for (let size = 2; size <= n; size <<= 1) {
+              const half = size >> 1;
+              const step = n / size;
+              for (let i = 0; i < n; i += size) {
+                for (let j = i, k = 0; j < i + half; j++, k += step) {
+                  const l = j + half;
+                  const tre = re[l] * cs[k] + im[l] * sn[k];
+                  const tim = im[l] * cs[k] - re[l] * sn[k];
+                  re[l] = re[j] - tre;
+                  im[l] = im[j] - tim;
+                  re[j] += tre;
+                  im[j] += tim;
+                }
+              }
+            }
+          };
+        }
+        async function analyze(mono, sr, progress) {
+          const len = mono.length;
+          // amplitude envelope in 0.5 ms bins, for placing each hit to the millisecond
+          const eb = Math.max(1, Math.round(sr * 0.0005));
+          const envRate = sr / eb;
+          const env = new Float32Array(Math.ceil(len / eb));
+          for (let i = 0; i < len; i++) env[(i / eb) | 0] += Math.abs(mono[i]);
+          for (let i = 0; i < env.length; i++) env[i] /= eb;
+          // spectral flux: how much new sound arrives in each ~5 ms step
+          const N = sr > 60000 ? 2048 : 1024;
+          const hop = sr > 60000 ? 512 : 256;
+          const F = Math.ceil(len / hop);
+          const flux = new Float32Array(F);
+          const win = new Float64Array(N);
+          for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N);
+          const fft = makeFFT(N);
+          const re = new Float64Array(N);
+          const im = new Float64Array(N);
+          let prev = new Float64Array(N / 2);
+          let cur = new Float64Array(N / 2);
+          const kMax = Math.min(N / 2, Math.round(16000 / (sr / N)));
+          let t0 = performance.now();
+          for (let f = 0; f < F; f++) {
+            const s0 = f * hop - N / 2;
+            for (let i = 0; i < N; i++) {
+              const s = s0 + i;
+              re[i] = s >= 0 && s < len ? mono[s] * win[i] : 0;
+              im[i] = 0;
+            }
+            fft(re, im);
+            let sum = 0;
+            for (let k = 1; k < kMax; k++) {
+              const m = Math.log1p(10 * Math.sqrt(re[k] * re[k] + im[k] * im[k]));
+              cur[k] = m;
+              const d = m - prev[k];
+              if (d > 0) sum += d;
+            }
+            flux[f] = sum;
+            const sw = prev;
+            prev = cur;
+            cur = sw;
+            if ((f & 255) === 0 && performance.now() - t0 > 25) {
+              progress(f / F);
+              await new Promise((r) => setTimeout(r, 0));
+              t0 = performance.now();
+            }
+          }
+          // pick peaks: a local maximum that stands out from the half second around it
+          let max = 0;
+          for (let f = 0; f < F; f++) if (flux[f] > max) max = flux[f];
+          const P = new Float64Array(F + 1);
+          for (let f = 0; f < F; f++) P[f + 1] = P[f] + flux[f];
+          const fr = sr / hop;
+          const W = Math.round(0.25 * fr);
+          const pre = 3;
+          const halfWin = N / 2 / sr;
+          const refine = (tc) => {
+            const i0 = Math.max(8, Math.floor((tc - halfWin) * envRate));
+            const i1 = Math.min(env.length - 7, Math.ceil((tc + halfWin) * envRate));
+            let best = -1;
+            let bi = i0;
+            for (let i = i0; i <= i1; i++) {
+              let mn = env[i - 1];
+              for (let j = i - 4; j < i - 1; j++) if (env[j] < mn) mn = env[j];
+              const d = env[i] - mn;
+              if (d > best) {
+                best = d;
+                bi = i;
+              }
+            }
+            let base = Infinity;
+            for (let j = bi - 8; j < bi; j++) if (env[j] < base) base = env[j];
+            let pk = 0;
+            for (let j = bi; j < bi + 6 && j < env.length; j++) if (env[j] > pk) pk = env[j];
+            const thr = base + 0.3 * (pk - base);
+            for (let j = Math.max(0, bi - 6); j <= bi + 6; j++) if (env[j] >= thr) return j / envRate;
+            return bi / envRate;
+          };
+          const onsets = [];
+          if (max > 0) {
+            for (let f = 1; f < F - 1; f++) {
+              const v = flux[f];
+              if (v < 0.01 * max) continue;
+              let isMax = true;
+              for (let j = Math.max(0, f - pre); j <= Math.min(F - 1, f + pre); j++) {
+                if (flux[j] > v || (flux[j] === v && j < f)) {
+                  isMax = false;
+                  break;
+                }
+              }
+              if (!isMax) continue;
+              const a = Math.max(0, f - W);
+              const b = Math.min(F, f + W + 1);
+              const mean = (P[b] - P[a]) / (b - a);
+              const c = v / (mean + 1e-6 * max);
+              if (c < 1.3) continue;
+              const t = env.length > 20 ? refine((f * hop) / sr) : (f * hop) / sr;
+              onsets.push({ t: round3(t), s: v / max, c });
+            }
+          }
+          onsets.sort((a, b) => a.t - b.t);
+          progress(1);
+          return onsets;
+        }
+
+        // ---------- waveform peaks (several zoom levels) ----------
+        let peaks = []; // [{ bin, min: Float32Array, max: Float32Array }]
+        function buildPeaks(mono) {
+          peaks = [];
+          let bin = 32;
+          let n = Math.ceil(mono.length / bin);
+          let mn = new Float32Array(n);
+          let mx = new Float32Array(n);
+          for (let i = 0; i < n; i++) {
+            let a = 1;
+            let b = -1;
+            const end = Math.min(mono.length, (i + 1) * bin);
+            for (let j = i * bin; j < end; j++) {
+              const v = mono[j];
+              if (v < a) a = v;
+              if (v > b) b = v;
+            }
+            mn[i] = a;
+            mx[i] = b;
+          }
+          peaks.push({ bin, min: mn, max: mx });
+          while (n > 2) {
+            const m = Math.ceil(n / 2);
+            const mn2 = new Float32Array(m);
+            const mx2 = new Float32Array(m);
+            for (let i = 0; i < m; i++) {
+              const j = 2 * i;
+              const k = Math.min(n - 1, j + 1);
+              mn2[i] = Math.min(mn[j], mn[k]);
+              mx2[i] = Math.max(mx[j], mx[k]);
+            }
+            bin *= 2;
+            n = m;
+            mn = mn2;
+            mx = mx2;
+            peaks.push({ bin, min: mn, max: mx });
+          }
+        }
+        function peakRange(s0, s1) {
+          // min/max of samples s0..s1, from the coarsest level that still fits
+          const span = s1 - s0;
+          let L = peaks[0];
+          for (const p of peaks) if (p.bin <= span) L = p;
+          const a = Math.max(0, Math.floor(s0 / L.bin));
+          const b = Math.min(L.min.length - 1, Math.max(a, Math.ceil(s1 / L.bin) - 1));
+          let lo = 0;
+          let hi = 0;
+          for (let i = a; i <= b; i++) {
+            if (L.min[i] < lo) lo = L.min[i];
+            if (L.max[i] > hi) hi = L.max[i];
+          }
+          return [lo, hi];
+        }
+
+        // ---------- playback ----------
+        let ac = null;
+        let src = null;
+        let playing = false;
+        let startCtx = 0;
+        let startPos = 0;
+        let pos = 0;
+        let rate = 1;
+        let playToken = 0;
+        function ctx() {
+          if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+          return ac;
+        }
+        // the audio-clock time of what is coming out of the speakers at performance time perfMs
+        function heardCtxTime(perfMs) {
+          if (ac.getOutputTimestamp) {
+            const ts = ac.getOutputTimestamp();
+            if (ts && ts.performanceTime > 0 && ts.contextTime > 0) {
+              return ts.contextTime + (perfMs - ts.performanceTime) / 1000;
+            }
+          }
+          const lat = ac.outputLatency || ac.baseLatency || 0;
+          return ac.currentTime - lat + (perfMs - performance.now()) / 1000;
+        }
+        function posAt(perfMs) {
+          if (!playing) return pos;
+          const ct = heardCtxTime(perfMs);
+          return clamp(startPos + Math.max(0, ct - startCtx) * rate, 0, S.dur);
+        }
+        const now = () => posAt(performance.now());
+        async function play() {
+          if (!S.buf || playing) return;
+          const c = ctx();
+          if (c.state !== 'running') await c.resume();
+          if (pos >= S.dur - 0.02) pos = 0;
+          src = c.createBufferSource();
+          src.buffer = S.buf;
+          src.playbackRate.value = rate;
+          src.connect(c.destination);
+          startCtx = c.currentTime + 0.05;
+          startPos = pos;
+          const token = ++playToken;
+          src.onended = () => {
+            if (token !== playToken) return;
+            playing = false;
+            pos = S.dur;
+            src = null;
+            updateTransport();
+          };
+          src.start(startCtx, pos);
+          playing = true;
+          follow = true;
+          updateTransport();
+        }
+        function pause() {
+          if (!playing) return;
+          pos = now();
+          playToken++;
+          try {
+            src.stop();
+          } catch (e) {
+            /* already stopped */
+          }
+          src = null;
+          playing = false;
+          updateTransport();
+        }
+        function togglePlay() {
+          if (playing) pause();
+          else play();
+        }
+        function seek(t) {
+          const was = playing;
+          if (was) pause();
+          pos = clamp(t, 0, S.dur);
+          if (was && pos < S.dur - 0.05) play();
+          dirty = true;
+        }
+        function setRate(r) {
+          const was = playing;
+          if (was) pause();
+          rate = r;
+          if (was) play();
+        }
+        function updateTransport() {
+          $('playBtn').innerHTML = playing ? '&#10074;&#10074; Pause' : '&#9654; Play';
+          dirty = true;
+        }
+
+        // ---------- loading ----------
+        async function loadAudioFile(file) {
+          try {
+            toast('Opening ' + file.name + ' …', 6000);
+            const ab = await file.arrayBuffer();
+            await loadAudioBuffer(ab, file.name);
+          } catch (e) {
+            console.warn(e);
+            toast("Couldn't open that file as audio. Try an MP3 or WAV.", 5000);
+          }
+        }
+        async function loadAudioBuffer(ab, name) {
+          pause();
+          const buf = await new Promise((res, rej) => {
+            const p = ctx().decodeAudioData(ab, res, rej);
+            if (p && p.catch) p.catch(rej);
+          });
+          S.buf = buf;
+          S.name = name;
+          S.dur = buf.duration;
+          const ch = buf.numberOfChannels;
+          const mono = new Float32Array(buf.length);
+          for (let c = 0; c < ch; c++) {
+            const d = buf.getChannelData(c);
+            for (let i = 0; i < d.length; i++) mono[i] += d[i] / ch;
+          }
+          S.mono = mono;
+          buildPeaks(mono);
+          overviewImg = null;
+          pos = 0;
+          follow = true;
+          spp = clamp(6 / Math.max(200, plotW()), minSpp(), maxSpp());
+          viewStart = 0;
+          S.onsets = null;
+          S.sel = null;
+          S.lastMade = [];
+          undoStack = [];
+          redoStack = [];
+          $('undoBtn').disabled = true;
+          $('fileName').textContent = name + ' · ' + fmt(S.dur);
+          $('fileName').title = name;
+          $('drop').hidden = true;
+          resize();
+          ['playBtn', 'saveBtn', 'copyBtn'].forEach((id) => ($(id).disabled = false));
+          if (pendingImport) {
+            const j = pendingImport;
+            pendingImport = null;
+            applyImport(j, true);
+          } else if (!restoreAutosave()) {
+            S.lanes = [];
+            S.marks = [];
+            renderLanes();
+          }
+          changed(false);
+          runAnalysis();
+        }
+        async function runAnalysis() {
+          const buf = S.buf;
+          S.analyzing = true;
+          dirty = true;
+          const onsets = await analyze(S.mono, buf.sampleRate, (p) => {
+            analysisPct = Math.round(p * 100);
+            dirty = true;
+          });
+          if (buf !== S.buf) return; // another song was opened meanwhile
+          S.onsets = onsets;
+          S.analyzing = false;
+          settleAll();
+          changed(false);
+        }
+        let analysisPct = 0;
+
+        // ---------- save / load ----------
+        function exportObj() {
+          const sorted = [...S.marks].sort((a, b) => a.t - b.t || a.key.localeCompare(b.key));
+          return {
+            format: 'eomd-tapmarks',
+            version: 1,
+            audio: S.buf
+              ? { file: S.name, duration: round3(S.dur), sampleRate: S.buf.sampleRate }
+              : { file: S.name, duration: round3(S.dur) },
+            timingFix: { on: S.fix.on, reachMs: S.fix.reachMs, lateByMs: S.fix.offsetMs },
+            keys: S.lanes.map((l) => ({
+              key: l.key,
+              label: l.label,
+              note: l.note,
+              color: l.color,
+              count: S.marks.filter((m) => m.key === l.key).length,
+            })),
+            marks: sorted.map((m) => {
+              const o = { key: m.key, t: round3(m.t), tap: round3(m.tap), fix: fixOf(m) };
+              const sh = Math.round((m.t - m.tap) * 1000);
+              if (sh) o.shiftMs = sh;
+              if (m.hold) o.hold = round3(m.hold);
+              return o;
+            }),
+          };
+        }
+        function exportText() {
+          // one key and one mark per line, so a person or a diff can read it
+          const o = exportObj();
+          const lines = (arr) =>
+            arr.length ? '[\n    ' + arr.map((x) => JSON.stringify(x)).join(',\n    ') + '\n  ]' : '[]';
+          return (
+            '{\n' +
+            '  "format": "eomd-tapmarks",\n' +
+            '  "version": 1,\n' +
+            '  "audio": ' +
+            JSON.stringify(o.audio) +
+            ',\n' +
+            '  "timingFix": ' +
+            JSON.stringify(o.timingFix) +
+            ',\n' +
+            '  "keys": ' +
+            lines(o.keys) +
+            ',\n' +
+            '  "marks": ' +
+            lines(o.marks) +
+            '\n}\n'
+          );
+        }
+        function baseName() {
+          return (S.name || 'marks').replace(/\.[a-z0-9]{1,5}$/i, '');
+        }
+        function save() {
+          const blob = new Blob([exportText()], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = baseName() + '.tapmarks.json';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+          toast('Saved ' + a.download);
+        }
+        async function copy() {
+          const txt = exportText();
+          try {
+            await navigator.clipboard.writeText(txt);
+          } catch (e) {
+            const ta = document.createElement('textarea');
+            ta.value = txt;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          toast('Copied the marks as JSON');
+        }
+        let pendingImport = null;
+        function parseMarks(text) {
+          let j;
+          try {
+            j = JSON.parse(text);
+          } catch (e) {
+            toast("That file isn't readable JSON.", 4000);
+            return null;
+          }
+          if (!j || j.format !== 'eomd-tapmarks' || !Array.isArray(j.marks)) {
+            toast("That JSON isn't a Tap Marks file.", 4000);
+            return null;
+          }
+          return j;
+        }
+        function importText(text) {
+          const j = parseMarks(text);
+          if (!j) return;
+          if (!S.buf) {
+            pendingImport = j;
+            toast('Marks loaded. Now open the song' + (j.audio && j.audio.file ? ': ' + j.audio.file : '') + '.', 6000);
+            return;
+          }
+          checkpoint();
+          applyImport(j, false);
+        }
+        function applyImport(j, quiet) {
+          if (j.timingFix) {
+            S.fix.on = j.timingFix.on !== false;
+            if (Number.isFinite(j.timingFix.reachMs)) S.fix.reachMs = j.timingFix.reachMs;
+            if (Number.isFinite(j.timingFix.lateByMs)) S.fix.offsetMs = j.timingFix.lateByMs;
+          }
+          S.lanes = (j.keys || []).map((k, i) => ({
+            key: String(k.key),
+            label: k.label || '',
+            note: k.note || '',
+            color: k.color || PALETTE[i % PALETTE.length],
+          }));
+          S.marks = [];
+          for (const m of j.marks) {
+            if (!Number.isFinite(m.t)) continue;
+            const key = String(m.key);
+            ensureLaneQuiet(key);
+            const tap = Number.isFinite(m.tap) ? m.tap : m.t;
+            const mk = { id: nextId++, key, tap, t: m.t, moved: m.fix === 'moved', fix: m.fix, hold: m.hold || 0 };
+            S.marks.push(mk);
+          }
+          settleAll();
+          syncFixUI();
+          renderLanes();
+          changed(true);
+          const fileWas = j.audio && j.audio.file;
+          const durWas = j.audio && j.audio.duration;
+          let msg = 'Loaded ' + S.marks.length + ' marks';
+          if (Number.isFinite(durWas) && Math.abs(durWas - S.dur) > 0.1) {
+            msg +=
+              '. Careful: they were made on a song ' + fmt(durWas) + ' long' + (fileWas ? ' (' + fileWas + ')' : '');
+            toast(msg, 8000);
+          } else if (!quiet || S.marks.length) toast(msg);
+        }
+        function ensureLaneQuiet(key) {
+          if (!laneOf(key)) S.lanes.push({ key, label: '', note: '', color: PALETTE[S.lanes.length % PALETTE.length] });
+        }
+
+        // autosave per song in this browser
+        const storeKey = () => 'tapmarks:v1:' + S.name + ':' + S.dur.toFixed(2);
+        let saveTimer = 0;
+        function scheduleAutosave() {
+          clearTimeout(saveTimer);
+          saveTimer = setTimeout(() => {
+            if (!S.buf) return;
+            try {
+              localStorage.setItem(storeKey(), exportText());
+            } catch (e) {
+              /* storage blocked or full: Save marks still works */
+            }
+          }, 400);
+        }
+        function restoreAutosave() {
+          let txt = null;
+          try {
+            txt = localStorage.getItem(storeKey());
+          } catch (e) {
+            return false;
+          }
+          if (!txt) return false;
+          try {
+            const j = JSON.parse(txt);
+            applyImport(j, true);
+            if (S.marks.length) toast('Brought back your ' + S.marks.length + ' marks for this song', 4000);
+            return true;
+          } catch (e) {
+            return false;
+          }
+        }
+
+        // ---------- making and changing marks ----------
+        const holds = {}; // key -> { id }
+        function addMark(key, tap) {
+          if (!S.buf) {
+            toast('Open a song first');
+            return null;
+          }
+          checkpoint();
+          ensureLane(key);
+          const m = { id: nextId++, key, tap: round3(clamp(tap, 0, S.dur)), t: 0, moved: false, hold: 0 };
+          settle(m);
+          S.marks.push(m);
+          S.lastMade.push(m.id);
+          if (S.lastMade.length > 500) S.lastMade.shift();
+          flashes.push({ key, at: performance.now() });
+          changed(true);
+          return m;
+        }
+        function deleteMark(id) {
+          const i = S.marks.findIndex((m) => m.id === id);
+          if (i < 0) return false;
+          checkpoint();
+          S.marks.splice(i, 1);
+          if (S.sel === id) S.sel = null;
+          changed(true);
+          return true;
+        }
+        function deleteLast() {
+          if (S.sel != null) return deleteMark(S.sel) && toast('Deleted the picked mark');
+          while (S.lastMade.length) {
+            const id = S.lastMade.pop();
+            if (markById(id)) {
+              deleteMark(id);
+              return toast('Took back your last mark');
+            }
+          }
+          toast('No mark to take back');
+        }
+        function nudge(ms) {
+          const m = markById(S.sel);
+          if (!m) return toast('Pick a mark first');
+          checkpoint();
+          m.t = round3(clamp(m.t + ms / 1000, 0, S.dur));
+          m.moved = true;
+          changed(true);
+        }
+        function unMove(m) {
+          checkpoint();
+          m.moved = false;
+          settle(m);
+          changed(true);
+        }
+        function deleteLane(key) {
+          checkpoint();
+          const n = S.marks.filter((m) => m.key === key).length;
+          S.marks = S.marks.filter((m) => m.key !== key);
+          S.lanes = S.lanes.filter((l) => l.key !== key);
+          if (S.sel != null && !markById(S.sel)) S.sel = null;
+          renderLanes();
+          changed(true);
+          toast('Deleted key ' + key + (n ? ' and its ' + n + ' marks' : '') + '. Ctrl+Z brings it back.', 4000);
+        }
+        function changed(save) {
+          dirty = true;
+          updateInfo();
+          updateCounts();
+          if (S.buf) scheduleAutosave();
+        }
+
+        // ---------- info bar ----------
+        function updateInfo() {
+          const m = markById(S.sel);
+          const el = $('selInfo');
+          if (!m) {
+            el.textContent = S.buf ? 'Click a mark to pick it.' : '';
+          } else {
+            const l = laneOf(m.key);
+            const sh = Math.round((m.t - m.tap) * 1000);
+            let how = 'exactly as tapped';
+            if (fixOf(m) === 'snapped') how = 'snapped ' + Math.abs(sh) + ' ms ' + (sh < 0 ? 'earlier' : 'later');
+            else if (fixOf(m) === 'moved') how = 'moved by you (tapped at ' + fmt(m.tap) + ')';
+            else if (sh) how = 'shifted ' + Math.abs(sh) + ' ms ' + (sh < 0 ? 'earlier' : 'later');
+            el.innerHTML = '';
+            const b = document.createElement('b');
+            b.textContent = m.key + (l && l.label ? ' · ' + l.label : '');
+            el.append(b, ' at ' + fmt(m.t) + ', ' + how + (m.hold ? ', held ' + m.hold.toFixed(2) + ' s' : ''));
+            if (m.moved) {
+              const ub = document.createElement('button');
+              ub.textContent = 'Hand back to timing fix';
+              ub.onclick = () => unMove(m);
+              el.append(ub);
+            }
+            const db = document.createElement('button');
+            db.textContent = 'Delete';
+            db.onclick = () => deleteMark(m.id);
+            el.append(db);
+          }
+          const n = S.marks.length;
+          const sn = S.marks.filter((x) => fixOf(x) === 'snapped');
+          let st = n ? n + ' mark' + (n === 1 ? '' : 's') : '';
+          if (S.analyzing) st += (st ? ' · ' : '') + 'finding the clear hits… ' + analysisPct + '%';
+          else if (n && S.fix.on) {
+            st += ', ' + sn.length + ' snapped';
+            if (sn.length >= 3) {
+              const d = sn.map((x) => (x.t - (x.tap - S.fix.offsetMs / 1000)) * 1000).sort((a, b) => a - b);
+              const med = Math.round(d[d.length >> 1]);
+              if (Math.abs(med) >= 5)
+                st += ' (your taps usually land ' + Math.abs(med) + ' ms ' + (med < 0 ? 'late' : 'early') + ')';
+            }
+          }
+          $('stats').textContent = st;
+        }
+        function syncFixUI() {
+          $('fixOn').checked = S.fix.on;
+          $('reach').value = S.fix.reachMs;
+          $('offset').value = S.fix.offsetMs;
+          $('fixSettings').classList.toggle('off', !S.fix.on);
+        }
+
+        // ---------- key rows (lanes) ----------
+        function renderLanes() {
+          const host = $('lanes');
+          host.innerHTML = '';
+          for (const l of S.lanes) {
+            const card = document.createElement('div');
+            card.className = 'lane';
+            card.dataset.key = l.key;
+            card.style.setProperty('--c', l.color);
+            const cap = document.createElement('button');
+            cap.className = 'keycap';
+            cap.textContent = l.key;
+            cap.title = 'Drop a ' + l.key + ' mark at the playhead';
+            cap.onclick = () => {
+              if (S.buf) addMark(l.key, now());
+              cap.blur();
+            };
+            const label = document.createElement('input');
+            label.type = 'text';
+            label.placeholder = 'What this key marks (e.g. snowflake splash)';
+            label.value = l.label;
+            label.oninput = () => {
+              l.label = label.value;
+              changed(true);
+            };
+            const color = document.createElement('input');
+            color.type = 'color';
+            color.value = l.color;
+            color.title = 'Row colour';
+            color.oninput = () => {
+              l.color = color.value;
+              card.style.setProperty('--c', l.color);
+              changed(true);
+            };
+            const note = document.createElement('textarea');
+            note.placeholder = 'Notes for this key, e.g. "save the really aggressive splash and shake for this key"';
+            note.value = l.note;
+            note.oninput = () => {
+              l.note = note.value;
+              changed(true);
+            };
+            const row = document.createElement('div');
+            row.className = 'row';
+            const count = document.createElement('span');
+            count.className = 'grow count';
+            const del = document.createElement('button');
+            del.className = 'del';
+            del.textContent = 'Delete key';
+            del.onclick = () => deleteLane(l.key);
+            row.append(count, del);
+            card.append(cap, label, color, note, row);
+            host.append(card);
+          }
+          updateCounts();
+          $('laneHint').textContent = S.buf
+            ? S.lanes.length
+              ? 'Tap a new key to add another row.'
+              : 'Press Enter to play, then tap any letter, number or Space. Each key gets its own row here, where you can write what it means.'
+            : '';
+          dirty = true;
+        }
+        function updateCounts() {
+          for (const card of $('lanes').children) {
+            const n = S.marks.filter((m) => m.key === card.dataset.key).length;
+            card.querySelector('.count').textContent = n + ' mark' + (n === 1 ? '' : 's');
+            const m = markById(S.sel);
+            card.classList.toggle('picked', !!m && m.key === card.dataset.key);
+          }
+        }
+
+        // ---------- drawing ----------
+        const ov = $('overview');
+        const vw = $('view');
+        const ovx = ov.getContext('2d');
+        const vx = vw.getContext('2d');
+        const GUT = 70; // left gutter for key labels
+        const RULER = 20;
+        const WAVE = 150;
+        const LANE = 30;
+        let W = 800;
+        let dpr = 1;
+        let spp = 0.005; // seconds per pixel
+        let viewStart = 0;
+        let follow = true;
+        let dirty = true;
+        let overviewImg = null;
+        const flashes = [];
+        const plotW = () => Math.max(50, W - GUT);
+        const minSpp = () => (S.buf ? 32 / S.buf.sampleRate : 0.0007);
+        const maxSpp = () => Math.max(minSpp() * 2, (S.dur || 60) / plotW());
+        const xOf = (t) => GUT + (t - viewStart) / spp;
+        const tOf = (x) => viewStart + (x - GUT) * spp;
+        const viewH = () => RULER + WAVE + Math.max(1, S.lanes.length) * LANE + 8;
+
+        function resize() {
+          dpr = window.devicePixelRatio || 1;
+          W = Math.max(320, document.documentElement.clientWidth);
+          ov.width = Math.round(W * dpr);
+          ov.height = Math.round(56 * dpr);
+          ov.style.height = '56px';
+          const h = viewH();
+          vw.width = Math.round(W * dpr);
+          vw.height = Math.round(h * dpr);
+          vw.style.height = h + 'px';
+          $('viewWrap').style.minHeight = S.buf ? '' : '260px';
+          overviewImg = null;
+          spp = clamp(spp, minSpp(), maxSpp());
+          dirty = true;
+        }
+        window.addEventListener('resize', resize);
+
+        function drawOverview(p) {
+          const H = 56;
+          ovx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ovx.fillStyle = '#161616';
+          ovx.fillRect(0, 0, W, H);
+          if (!S.buf) return;
+          if (!overviewImg) {
+            overviewImg = document.createElement('canvas');
+            overviewImg.width = ov.width;
+            overviewImg.height = ov.height;
+            const g = overviewImg.getContext('2d');
+            g.setTransform(dpr, 0, 0, dpr, 0, 0);
+            g.fillStyle = '#555';
+            const sr = S.buf.sampleRate;
+            const per = (S.dur * sr) / W;
+            for (let x = 0; x < W; x++) {
+              const [lo, hi] = peakRange(x * per, (x + 1) * per);
+              const y0 = H / 2 - hi * (H / 2 - 4);
+              const y1 = H / 2 - lo * (H / 2 - 4);
+              g.fillRect(x, y0, 1, Math.max(1, y1 - y0));
+            }
+          }
+          ovx.setTransform(1, 0, 0, 1, 0, 0);
+          ovx.drawImage(overviewImg, 0, 0);
+          ovx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const k = W / S.dur;
+          // marks as ticks, one thin band per key
+          const nL = Math.max(1, S.lanes.length);
+          const bandH = Math.min(8, (H - 8) / nL);
+          for (const m of S.marks) {
+            const li = laneIndex(m.key);
+            ovx.fillStyle = (S.lanes[li] && S.lanes[li].color) || '#fff';
+            ovx.fillRect(Math.round(m.t * k), 2 + li * bandH, 1.5, bandH);
+          }
+          // the part shown below
+          ovx.strokeStyle = 'rgba(255,213,0,0.7)';
+          ovx.lineWidth = 1;
+          ovx.strokeRect((viewStart * k) | 0, 0.5, Math.max(2, plotW() * spp * k), H - 1);
+          ovx.fillStyle = '#fff';
+          ovx.fillRect(Math.round(p * k) - 1, 0, 2, H);
+        }
+
+        function niceStep(secPerPx) {
+          const target = secPerPx * 110;
+          const steps = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120];
+          return steps.find((s) => s >= target) || 300;
+        }
+
+        function drawView(p) {
+          const H = viewH();
+          if (Math.round(H * dpr) !== vw.height) resize();
+          vx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          vx.fillStyle = '#121212';
+          vx.fillRect(0, 0, W, H);
+          if (!S.buf) return;
+          const sr = S.buf.sampleRate;
+          // ruler
+          vx.fillStyle = '#1a1a1a';
+          vx.fillRect(GUT, 0, W - GUT, RULER);
+          const step = niceStep(spp);
+          vx.font = '11px system-ui, sans-serif';
+          vx.fillStyle = '#888';
+          vx.strokeStyle = '#2a2a2a';
+          const tA = Math.floor(Math.max(0, viewStart) / step) * step;
+          for (let t = tA; t <= tOf(W); t += step) {
+            const x = Math.round(xOf(t)) + 0.5;
+            if (x < GUT) continue;
+            vx.beginPath();
+            vx.moveTo(x, RULER - 6);
+            vx.lineTo(x, H);
+            vx.stroke();
+            const label = step < 1 ? fmt(t).replace(/0+$/, '').replace(/\.$/, '') : fmt(t).replace(/\.000$/, '');
+            vx.fillText(label, x + 3, 13);
+          }
+          // waveform
+          const mid = RULER + WAVE / 2;
+          vx.fillStyle = '#6d6d6d';
+          for (let x = GUT; x < W; x++) {
+            const t0 = tOf(x);
+            const t1 = t0 + spp;
+            if (t1 < 0 || t0 > S.dur) continue;
+            const [lo, hi] = peakRange(Math.max(0, t0 * sr), Math.min(S.buf.length, t1 * sr));
+            const y0 = mid - hi * (WAVE / 2 - 6);
+            const y1 = mid - lo * (WAVE / 2 - 6);
+            vx.fillRect(x, y0, 1, Math.max(1, y1 - y0));
+          }
+          // clear hits the timing fix can snap to
+          if (S.onsets && S.fix.on && spp < 0.03) {
+            vx.fillStyle = 'rgba(255,213,0,0.55)';
+            const by = RULER + WAVE - 2;
+            for (const o of clearOnsetsNear((tOf(GUT) + tOf(W)) / 2, (tOf(W) - tOf(GUT)) / 2 + 0.1)) {
+              const x = xOf(o.t);
+              vx.beginPath();
+              vx.moveTo(x, by - 7);
+              vx.lineTo(x - 4, by);
+              vx.lineTo(x + 4, by);
+              vx.closePath();
+              vx.fill();
+            }
+          }
+          if (S.analyzing) {
+            vx.fillStyle = '#a8a8a8';
+            vx.font = '12px system-ui, sans-serif';
+            vx.fillText('Finding the clear hits for the timing fix… ' + analysisPct + '%', GUT + 8, RULER + 16);
+          }
+          // lanes
+          const top = RULER + WAVE;
+          const nowMs = performance.now();
+          S.lanes.forEach((l, i) => {
+            const y = top + i * LANE;
+            vx.fillStyle = i % 2 ? '#171717' : '#1c1c1c';
+            vx.fillRect(GUT, y, W - GUT, LANE);
+            // flash on a fresh tap
+            let fl = 0;
+            for (const f of flashes) if (f.key === l.key) fl = Math.max(fl, 1 - (nowMs - f.at) / 250);
+            vx.fillStyle = '#202020';
+            vx.fillRect(0, y, GUT, LANE);
+            if (fl > 0 && !reduced) {
+              vx.globalAlpha = fl * 0.6;
+              vx.fillStyle = l.color;
+              vx.fillRect(0, y, GUT, LANE);
+              vx.globalAlpha = 1;
+            }
+            vx.fillStyle = l.color;
+            vx.fillRect(0, y, 5, LANE);
+            vx.fillStyle = '#f2f2f2';
+            vx.font = 'bold 13px system-ui, sans-serif';
+            vx.fillText(l.key, 11, y + 19);
+            if (l.label) {
+              vx.fillStyle = '#a8a8a8';
+              vx.font = '10px system-ui, sans-serif';
+              const kw = vx.measureText(l.key).width;
+              vx.save();
+              vx.beginPath();
+              vx.rect(0, y, GUT - 2, LANE);
+              vx.clip();
+              vx.fillText(l.label, 14 + kw * 1.3, y + 19);
+              vx.restore();
+            }
+          });
+          if (!S.lanes.length) {
+            vx.fillStyle = '#777';
+            vx.font = '13px system-ui, sans-serif';
+            vx.fillText('Press Enter to play, then tap any letter, number or Space', GUT + 10, top + 19);
+          }
+          // marks
+          vx.save();
+          vx.beginPath();
+          vx.rect(GUT, 0, W - GUT, H);
+          vx.clip();
+          const tL = tOf(GUT) - 1;
+          const tR = tOf(W) + 0.05;
+          for (const m of S.marks) {
+            const end = m.t + (m.hold || 0);
+            if (end < tL || Math.min(m.t, m.tap) > tR) continue;
+            const li = laneIndex(m.key);
+            if (li < 0) continue;
+            const l = S.lanes[li];
+            const y = top + li * LANE;
+            const x = xOf(m.t);
+            // where you actually pressed
+            if (Math.abs(m.tap - m.t) / spp >= 1.5) {
+              const xt = xOf(m.tap);
+              vx.strokeStyle = 'rgba(255,255,255,0.35)';
+              vx.lineWidth = 1;
+              vx.beginPath();
+              vx.moveTo(xt + 0.5, y + 6);
+              vx.lineTo(xt + 0.5, y + LANE - 6);
+              vx.moveTo(xt, y + LANE / 2);
+              vx.lineTo(x, y + LANE / 2);
+              vx.stroke();
+            }
+            vx.fillStyle = l.color;
+            if (m.hold) {
+              vx.globalAlpha = 0.45;
+              vx.fillRect(x, y + 9, m.hold / spp, LANE - 18);
+              vx.globalAlpha = 1;
+            }
+            vx.fillRect(Math.round(x) - 2, y + 4, 4, LANE - 8);
+            // line up into the waveform so you can see what it sits on
+            vx.globalAlpha = 0.35;
+            vx.fillRect(Math.round(x), RULER, 1, WAVE);
+            vx.globalAlpha = 1;
+            if (fixOf(m) === 'moved') {
+              vx.fillStyle = '#121212';
+              vx.fillRect(Math.round(x) - 1, y + 7, 2, 4);
+            }
+            if (m.id === S.sel) {
+              vx.strokeStyle = '#fff';
+              vx.lineWidth = 2;
+              vx.strokeRect(Math.round(x) - 5, y + 2, 10, LANE - 4);
+            }
+          }
+          // playhead
+          const px = Math.round(xOf(p));
+          vx.fillStyle = '#fff';
+          vx.fillRect(px - 1, 0, 2, H);
+          vx.restore();
+        }
+
+        function frame() {
+          const p = now();
+          if (playing && follow) {
+            const want = p - 0.3 * plotW() * spp;
+            viewStart = want;
+            dirty = true;
+          }
+          while (flashes.length && performance.now() - flashes[0].at > 300) flashes.shift();
+          if (flashes.length) dirty = true;
+          if (dirty || playing) {
+            dirty = false;
+            drawOverview(p);
+            drawView(p);
+            $('clock').textContent = fmt(p) + ' / ' + fmt(S.dur);
+          }
+          requestAnimationFrame(frame);
+        }
+
+        // ---------- mouse and touch on the waveform ----------
+        function hitMark(x, y) {
+          const top = RULER + WAVE;
+          if (y < top) return null;
+          const li = Math.floor((y - top) / LANE);
+          const l = S.lanes[li];
+          if (!l) return null;
+          let best = null;
+          let bd = 7;
+          for (const m of S.marks) {
+            if (m.key !== l.key) continue;
+            const d = Math.abs(xOf(m.t) - x);
+            if (d < bd) {
+              bd = d;
+              best = m;
+            }
+          }
+          return best;
+        }
+        function localXY(e) {
+          const r = vw.getBoundingClientRect();
+          return [e.clientX - r.left, e.clientY - r.top];
+        }
+        let drag = null;
+        vw.addEventListener('pointerdown', (e) => {
+          if (!S.buf || e.button === 2) return;
+          const [x, y] = localXY(e);
+          vw.setPointerCapture(e.pointerId);
+          const m = x >= GUT ? hitMark(x, y) : null;
+          if (x < GUT) {
+            const li = Math.floor((y - RULER - WAVE) / LANE);
+            const l = S.lanes[li];
+            if (l) {
+              const card = document.querySelector('.lane[data-key="' + CSS.escape(l.key) + '"]');
+              if (card) {
+                card.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+                card.querySelector('input[type=text]').focus();
+              }
+            }
+            return;
+          }
+          if (m) {
+            S.sel = m.id;
+            drag = { kind: 'mark', m, x0: x, t0: m.t, moved: false };
+            changed(false);
+          } else {
+            drag = { kind: 'bg', x0: x, v0: viewStart, moved: false };
+          }
+        });
+        vw.addEventListener('pointermove', (e) => {
+          const [x, y] = localXY(e);
+          if (!drag) {
+            vw.style.cursor = x >= GUT && hitMark(x, y) ? 'ew-resize' : x >= GUT ? 'crosshair' : 'pointer';
+            return;
+          }
+          if (Math.abs(x - drag.x0) > 3) {
+            if (!drag.moved && drag.kind === 'mark') checkpoint();
+            drag.moved = true;
+          }
+          if (!drag.moved) return;
+          if (drag.kind === 'mark') {
+            drag.m.t = round3(clamp(drag.t0 + (x - drag.x0) * spp, 0, S.dur));
+            drag.m.moved = true;
+            changed(false);
+          } else {
+            follow = false;
+            viewStart = drag.v0 - (x - drag.x0) * spp;
+            dirty = true;
+          }
+        });
+        vw.addEventListener('pointerup', (e) => {
+          if (!drag) return;
+          const [x] = localXY(e);
+          if (!drag.moved && drag.kind === 'bg') {
+            S.sel = null;
+            seek(tOf(x));
+            changed(false);
+          } else if (drag.moved && drag.kind === 'mark') {
+            changed(true);
+          }
+          drag = null;
+        });
+        vw.addEventListener('pointercancel', () => (drag = null));
+        vw.addEventListener('contextmenu', (e) => {
+          const [x, y] = localXY(e);
+          const m = hitMark(x, y);
+          if (m) {
+            e.preventDefault();
+            deleteMark(m.id);
+          }
+        });
+        vw.addEventListener('dblclick', (e) => {
+          const [x, y] = localXY(e);
+          const m = hitMark(x, y);
+          if (m && m.moved) unMove(m);
+        });
+        vw.addEventListener(
+          'wheel',
+          (e) => {
+            if (!S.buf) return;
+            e.preventDefault();
+            const [x] = localXY(e);
+            if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+              follow = false;
+              viewStart += (e.deltaX || e.deltaY) * spp;
+            } else {
+              zoomAt(Math.exp(e.deltaY * 0.0015), Math.max(x, GUT));
+            }
+            dirty = true;
+          },
+          { passive: false }
+        );
+        function zoomAt(factor, x) {
+          const t = tOf(x);
+          spp = clamp(spp * factor, minSpp(), maxSpp());
+          viewStart = t - (x - GUT) * spp;
+          dirty = true;
+        }
+        // overview: click or drag to jump
+        let ovDrag = false;
+        const ovSeek = (e) => {
+          const r = ov.getBoundingClientRect();
+          follow = true;
+          seek(clamp(((e.clientX - r.left) / r.width) * S.dur, 0, S.dur));
+          if (!playing) viewStart = pos - 0.3 * plotW() * spp;
+        };
+        ov.addEventListener('pointerdown', (e) => {
+          if (!S.buf) return;
+          ovDrag = true;
+          ov.setPointerCapture(e.pointerId);
+          ovSeek(e);
+        });
+        ov.addEventListener('pointermove', (e) => ovDrag && !playing && ovSeek(e));
+        ov.addEventListener('pointerup', () => (ovDrag = false));
+
+        // ---------- keyboard ----------
+        const typing = (el) =>
+          el &&
+          (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && el.type !== 'checkbox'));
+        window.addEventListener(
+          'keydown',
+          (e) => {
+            if (!$('help').hidden) {
+              if (e.key === 'Escape' || e.key === 'Enter') {
+                e.preventDefault();
+                $('help').hidden = true;
+              }
+              return;
+            }
+            if (typing(e.target)) {
+              if (e.key === 'Escape') e.target.blur();
+              return;
+            }
+            const mod = e.ctrlKey || e.metaKey;
+            const k = e.key;
+            if (mod && (k === 'z' || k === 'Z')) {
+              e.preventDefault();
+              return e.shiftKey ? redo() : undo();
+            }
+            if (mod && (k === 'y' || k === 'Y')) {
+              e.preventDefault();
+              return redo();
+            }
+            const mk = keyFromEvent(e);
+            if (mk) {
+              e.preventDefault();
+              if (e.repeat) return;
+              const tap = posAt(validStamp(e));
+              const m = addMark(mk, tap);
+              if (m && playing) holds[mk] = { id: m.id };
+              return;
+            }
+            if (mod || e.altKey) return;
+            let handled = true;
+            if (k === 'Enter') {
+              if (!e.repeat) togglePlay();
+            } else if (k === 'Backspace') deleteLast();
+            else if (k === 'Delete') {
+              if (S.sel != null) deleteMark(S.sel);
+              else toast('Pick a mark first');
+            } else if (k === 'ArrowLeft') seekBy(e.shiftKey ? -10 : -2);
+            else if (k === 'ArrowRight') seekBy(e.shiftKey ? 10 : 2);
+            else if (k === 'Home') {
+              follow = true;
+              seek(0);
+              viewStart = -0.3 * plotW() * spp;
+            } else if (k === 'End') seek(S.dur);
+            else if (k === ',' || k === '<') nudge(e.shiftKey ? -1 : -10);
+            else if (k === '.' || k === '>') nudge(e.shiftKey ? 1 : 10);
+            else if (k === '-' || k === '_') zoomAt(1.6, GUT + 0.3 * plotW());
+            else if (k === '=' || k === '+') zoomAt(1 / 1.6, GUT + 0.3 * plotW());
+            else if (k === 'Escape') {
+              S.sel = null;
+              changed(false);
+            } else if (k === '?') $('help').hidden = false;
+            else handled = false;
+            if (handled) e.preventDefault();
+          },
+          true
+        );
+        window.addEventListener(
+          'keyup',
+          (e) => {
+            const mk = keyFromEvent(e);
+            if (!mk || !holds[mk]) return;
+            const h = holds[mk];
+            delete holds[mk];
+            const m = markById(h.id);
+            if (!m || !playing) return;
+            const held = posAt(validStamp(e)) - m.tap;
+            if (held >= HOLD_MIN) {
+              m.hold = round3(held);
+              changed(true);
+            }
+          },
+          true
+        );
+        function validStamp(e) {
+          const t = e.timeStamp;
+          const n = performance.now();
+          return t > 0 && t <= n + 5 && t > n - 2000 ? t : n;
+        }
+        function seekBy(d) {
+          if (!S.buf) return;
+          follow = true;
+          seek(now() + d);
+          if (!playing) viewStart = pos - 0.3 * plotW() * spp;
+        }
+
+        // ---------- buttons ----------
+        $('openBtn').onclick = () => $('audioIn').click();
+        $('loadBtn').onclick = () => $('jsonIn').click();
+        $('audioIn').onchange = (e) => {
+          const f = e.target.files[0];
+          e.target.value = '';
+          if (f) loadAudioFile(f);
+        };
+        $('jsonIn').onchange = async (e) => {
+          const f = e.target.files[0];
+          e.target.value = '';
+          if (f) importText(await f.text());
+        };
+        $('playBtn').onclick = togglePlay;
+        $('saveBtn').onclick = save;
+        $('copyBtn').onclick = copy;
+        $('undoBtn').onclick = undo;
+        $('helpBtn').onclick = () => ($('help').hidden = false);
+        $('helpClose').onclick = () => ($('help').hidden = true);
+        $('help').onclick = (e) => {
+          if (e.target === $('help')) $('help').hidden = true;
+        };
+        $('rate').onchange = (e) => {
+          setRate(+e.target.value);
+          e.target.blur();
+        };
+        $('fixOn').onchange = (e) => {
+          S.fix.on = e.target.checked;
+          syncFixUI();
+          settleAll();
+          changed(true);
+          toast(
+            S.fix.on
+              ? 'Timing fix on: taps snap to clear hits'
+              : 'Timing fix off: every mark is exactly where you pressed'
+          );
+          e.target.blur();
+        };
+        const numSetting = (id, key, lo, hi) => {
+          $(id).onchange = (e) => {
+            const v = Number(e.target.value);
+            if (!Number.isFinite(v)) return syncFixUI();
+            S.fix[key] = clamp(Math.round(v), lo, hi);
+            syncFixUI();
+            settleAll();
+            changed(true);
+          };
+        };
+        numSetting('reach', 'reachMs', 10, 300);
+        numSetting('offset', 'offsetMs', -300, 300);
+        // buttons never keep the keyboard, so Space and Enter always mean "mark" and "play"
+        document.addEventListener('click', (e) => {
+          const b = e.target.closest && e.target.closest('button');
+          if (b) b.blur();
+        });
+
+        // ---------- drag and drop ----------
+        let dragDepth = 0;
+        window.addEventListener('dragenter', (e) => {
+          e.preventDefault();
+          dragDepth++;
+          document.body.classList.add('dragging');
+        });
+        window.addEventListener('dragleave', () => {
+          if (--dragDepth <= 0) {
+            dragDepth = 0;
+            document.body.classList.remove('dragging');
+          }
+        });
+        window.addEventListener('dragover', (e) => e.preventDefault());
+        window.addEventListener('drop', async (e) => {
+          e.preventDefault();
+          dragDepth = 0;
+          document.body.classList.remove('dragging');
+          const files = [...(e.dataTransfer.files || [])];
+          const json = files.find((f) => /\.json$/i.test(f.name) || f.type === 'application/json');
+          const audio = files.find((f) => f !== json);
+          if (json && audio) {
+            // a song and its marks dropped together: open the song, then put these marks on it
+            const j = parseMarks(await json.text());
+            if (j) pendingImport = j;
+          } else if (json) importText(await json.text());
+          if (audio) await loadAudioFile(audio);
+        });
+
+        // ---------- installable app (only when served over http/https; a double-clicked file needs none of this) ----------
+        if (/^https?:$/.test(location.protocol)) {
+          const link = document.createElement('link');
+          link.rel = 'manifest';
+          link.href = 'manifest.webmanifest';
+          document.head.appendChild(link);
+          if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+        }
+
+        // ---------- test hooks (used by tapmarks/tests/qa.js) ----------
+        window.TAPMARKS = {
+          state: S,
+          load: (ab, name) => loadAudioBuffer(ab, name),
+          ready: () => !!S.buf && !S.analyzing && !!S.onsets,
+          tapAt: (key, t) => addMark(key, t),
+          play,
+          pause,
+          seek,
+          pos: () => now(),
+          playing: () => playing,
+          exportText,
+          importText,
+          setFix: (on, reachMs, lateByMs) => {
+            S.fix.on = on;
+            if (reachMs != null) S.fix.reachMs = reachMs;
+            if (lateByMs != null) S.fix.offsetMs = lateByMs;
+            syncFixUI();
+            settleAll();
+            changed(true);
+          },
+          undo,
+          redo,
+          deleteLast,
+          clearOnsets: () => (S.onsets || []).filter((o) => o.c >= CLEAR_C && o.s >= CLEAR_S),
+        };
+
+        syncFixUI();
+        renderLanes();
+        resize();
+        requestAnimationFrame(frame);
+      })();
+    </script>
+  </body>
+</html>

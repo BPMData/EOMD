@@ -34,7 +34,7 @@ request is the start of the interview, not the brief. Details: `brief/INTERVIEW.
   runs the autonomous build and fresh-eyes visual/audio QA; `.agents/hooks/stage_gate.py` enforces gates across
   Antigravity, Claude Code, and Codex. The brief's status line carries `Stage:`.
 - **Design comes before tools.** During design, stay out of the picture, sound and tool folders (`gen/`, `living/`,
-  `engine/`, `academies-film/`, `players/`, `dist/`, `media/`, `audio/`, `score/`, `jukebox/`, `tools/`), other
+  `engine/`, `academies-film/`, `players/`, `dist/`, `media/`, `audio/`, `score/`, `jukebox/`, `tools/`, `tapmarks/`), other
   pieces' `proj/` folders and their `STATUS.md` files (the full list: `notes/context-plan.md`, "The restricted
   list"). They open with `/toolbox` at the gate: right after the brief is approved in efficient mode (ready-made
   parts); after the storyboard, stills and sound concept are approved in full creative mode (from scratch).
@@ -53,6 +53,7 @@ polished and lost.
 | A new piece | `/new-piece`; `/toolbox` at its gate |
 | A change to an existing piece | Its folder: `proj/cdrom/` (CS Lab Screensaver), `academies-film/` (Academies hallway film), `living/` (SSR, CS and Exploration living posters), `proj/pltw/` (PLTW promo). Each folder's `CLAUDE.md` loads by itself when you open a file there; its `STATUS.md` holds the history |
 | Library or tool work | That folder: `gen/`, `audio/` + `score/`, `engine/`, `jukebox/`, `tools/` (each has a `CLAUDE.md`) |
+| Marking moments in a song by tapping keys (Tap Marks), or reading its `.tapmarks.json` | `tapmarks/` (`tapmarks/CLAUDE.md` has the JSON format and how to use the marks) |
 | The kit (engine parts ProofEr copies in) | `kit/README.md`; built from engine sources by `tools/build_kit.py` (never edit `kit/` by hand); its `KIT.json` format is agreed with ProofEr (`TODO.md` §0) |
 | How new pieces start | `brief/`: `INTERVIEW.md`, `TEMPLATE.md`, `CRAFT.md`, `STORYBOARD.md`, `example-academies.md`, `taste/house.md` (default taste), `clients/` |
 | The public face | `README.md` (keep it true when tools or builds change), `CONTRIBUTING.md`, `LICENSE`, `index.html` (the Pages landing page; `.nojekyll` must stay) |
