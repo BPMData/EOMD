@@ -74,6 +74,10 @@ Start sound for the music. Move the mouse to see the controls.
   reaction-diffusion, kinetic type, Dust Type ...), **K** for the knobs. Drag sliders until it looks right, press **COPY JSON**, save it as
   `gen/carts/<your-piece>.json`: that's a new piece. `gen/README.md` has the full walkthrough (including kinetic-type
   music videos from a Whisper transcript), `gen/API.md` is the one-page reference for AIs.
+- **Mark the moments in a song:** double-click **`tapmarks/tapmarks.html`**, drop an MP3 or WAV, press Enter and
+  tap keys as it plays (Space for one kind of moment, K for another ...). A timing fix snaps each tap onto the beat it
+  was meant for (switchable); the marks save as JSON for a music video. Also installable as an app from
+  [the Pages copy](https://bpmdata.github.io/EOMD/tapmarks/tapmarks.html). `tapmarks/README.md` has the details.
 - **A finished film:** `academies-film/danbury-academies-player.html`, a 60-second seamless hallway loop with its own
   synthesized soundtrack, all in one file.
 
@@ -162,6 +166,7 @@ the project: the reusable parts are already here, so a new piece is mostly a sho
 | `score/` | Music cartridges (`*.json`) and `FORMAT.md`, which explains every field |
 | `audio/` | The music engine: instruments, the arranger and one file per arranger style |
 | `tools/` | The Python scripts you run (builds, MP4 export, music tools) |
+| `tapmarks/` | Tap Marks: tap keys while a song plays to mark its moments, saved as JSON |
 | `brief/` | How a new piece starts: the client interview, brief and storyboard templates, craft guide, house taste, client profiles, and the Academies brief as the example |
 | `.agents/`, `.claude/`, `.codex/` | Skills (`new-piece`, `auto-piece`, `toolbox`), `fresh-eyes-reviewer` subagent, and cross-harness stage-gate hooks |
 | `proj/<piece>/` | One piece's brief, copy and sources (`cdrom`, `pltw`, `cs`, `ex`, `ssr`, `academies`) |

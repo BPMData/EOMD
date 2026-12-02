@@ -1,0 +1,14 @@
+{
+  "name": "Tap Marks",
+  "short_name": "Tap Marks",
+  "description": "Play a song and tap keys to mark the moments that matter.",
+  "start_url": "tapmarks.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#121212",
+  "theme_color": "#121212",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

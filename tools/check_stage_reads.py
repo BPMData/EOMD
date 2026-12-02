@@ -20,7 +20,7 @@ RESTRICTED = [
     'audio/', 'score/', 'jukebox/', 'tests/hashes.json', 'notes/audio-ports.md',
     'proj/*/music.js', 'proj/cdrom/track2-r2.js', 'proj/cdrom/intro-motif.md',
     # tools
-    'tools/',
+    'tools/', 'tapmarks/',
 ]
 # every proj/<other piece>/ is restricted too (handled in code), and so are the per-piece STATUS.md files
 BEFORE_GATE = {'efficient': {'interview', 'brief'},

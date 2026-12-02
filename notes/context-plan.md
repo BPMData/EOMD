@@ -59,7 +59,8 @@ creative: storyboard, stills and sound concept approved). Picture and sound are 
   above), `tests/hashes.json`, `notes/audio-ports.md`, every `proj/*/music.js`, `proj/cdrom/track2-r2.js`,
   `proj/cdrom/intro-motif.md`. (MIDI export is `tools/midi.py`, which logs the arranger's notes through Node; there
   is no other MIDI code in the repo.)
-- **Tools:** `tools/` (builds, renderers, calibrate, midi, porter, regress, MP4 export).
+- **Tools:** `tools/` (builds, renderers, calibrate, midi, porter, regress, MP4 export), `tapmarks/` (the song
+  tap-marking app).
 - **Other pieces:** every `proj/<piece>/` except the new piece's own, and the per-piece STATUS files.
 - **Open during design:** root `CLAUDE.md`, the root STATUS index, `brief/`, `.claude/skills/new-piece/`, the new
   piece's `proj/<name>/`, and files the client supplied (logo, copy, brand guide).
