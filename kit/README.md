@@ -23,7 +23,7 @@ match the files.
 | `gl/scenes.js` | Shader scenes: `field`, `bars`, `tally`, `areas`, `nested`, `plain`; each lays out again for portrait. | `engine/src/gl/scenes.js` |
 | `gl/transitions.js` | Transitions: `cut`, `crossfade`, `dip`, `wipe`, `dissolve`, `push`. | `engine/src/gl/transitions.js` |
 | `gl/host.js` | `DHS.gl.host`: draws scenes into buffers, runs the transition, then the lens on the GPU texture. | `engine/src/gl/host.js` |
-| `gl/type.js` | `DHS.gl.type`: letters on the GPU, each its own rectangle from a sharp letter sheet; arrival styles (`fade`, `rise`, `drop`, `blur`, `type`, `scatter`, `track`) by letter, word or line. Lays text out itself or takes the browser's positions from HTML; draws on its own transparent canvas or into your WebGL2 context. | `engine/src/gl/type.js` |
+| `gl/type.js` | `DHS.gl.type`: letters on the GPU, each its own rectangle from a sharp letter sheet; arrival styles (`fade`, `rise`, `descend`, `drop`, `lift`, `blur`, `type`, `scatter`, `track`) by letter, word or line, with `speed`. Lays text out itself or takes the browser's positions from HTML; draws on its own transparent canvas or into your WebGL2 context. | `engine/src/gl/type.js` |
 | `tools/essay-qa.js` | Node + Playwright (not for the page): stills of every beat and transition; flash, contrast, layout (overlaps, cut off), sound and speed report. | `engine/tools/essay-qa.js` |
 | `tools/render-bed.js` | Node (not for the page): the drone bed to a WAV, to check its loudness with ffmpeg. | `engine/tools/render-bed.js` |
 

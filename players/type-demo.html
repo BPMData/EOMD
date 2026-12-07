@@ -81,6 +81,9 @@
       <button data-by="letter" aria-pressed="true">By letter</button>
       <button data-by="word" aria-pressed="false">By word</button>
       <button data-by="line" aria-pressed="false">By line</button>
+      <button data-speed="1" aria-pressed="true">Normal speed</button>
+      <button data-speed="0.5" aria-pressed="false">Half speed</button>
+      <button data-speed="0.25" aria-pressed="false">Quarter speed</button>
       <button data-restart>Start again</button>
     </div>
     <script>
@@ -102,10 +105,14 @@
         cutting them into letters would break their shapes.
      2. how they arrive (a pure function of time, so seeks, stills and MP4 frames match playback):
           T.arrive(runs, { arrive, by, stagger, dur, within }, t)  ->  per run { a, dx, dy, s, r, k, b, clip }
-          arrive  fade | rise (up from behind its line) | drop (from above, a small settle) | blur (into focus) |
-                  type (one at a time) | scatter (from loose positions) | track (letter-spacing closes up)
+          arrive  fade | rise (up from behind its line) | descend (down from behind its line: rise's opposite) |
+                  drop (falls from above, a small settle) | lift (springs up from below: drop's opposite) |
+                  blur (into focus) | type (one at a time) | scatter (from loose positions) |
+                  track (letter-spacing closes up)
           by      letter | word | line      stagger: seconds between units     dur: seconds per unit
           within  seconds: every unit is in by then (the stagger shrinks to fit)
+          speed   1 = as designed; 0.5 = everything twice as slow (dur, stagger and within together)
+          from    'above' | 'below': turns rise or drop round (rise from above = descend, drop from below = lift)
         Nothing here flashes: every letter's opacity only rises while it arrives.
      3. drawing them:
           const R = T.create(canvasOrGl, { linear })    a transparent overlay canvas (own WebGL2 context), or a
@@ -379,7 +386,17 @@
 
   // ---- 2. arrivals
   const STAGGER = { letter: 0.035, word: 0.085, line: 0.18 };
-  const DUR = { fade: 0.6, rise: 0.75, drop: 0.7, blur: 0.9, type: 0.06, scatter: 1.1, track: 1.2 };
+  const DUR = {
+    fade: 0.6,
+    rise: 0.75,
+    descend: 0.75,
+    drop: 0.7,
+    lift: 0.7,
+    blur: 0.9,
+    type: 0.06,
+    scatter: 1.1,
+    track: 1.2,
+  };
   T.STYLES = Object.keys(DUR);
   T.arrive = (runs, spec, t, lines) => {
     spec = typeof spec === 'string' ? { arrive: spec } : spec || {};
@@ -388,7 +405,11 @@
     if (by === 'letter' && runs.some((r) => r.joined)) by = 'word';
     const unit = (r) => (by === 'line' ? r.line : by === 'word' ? r.word : r.index);
     const n = runs.length ? Math.max(...runs.map(unit)) + 1 : 0;
-    const dur = spec.dur || DUR[style];
+    const dur = spec.dur || DUR[style],
+      speed = spec.speed > 0 ? spec.speed : 1;
+    // which way the masked (rise, descend) and the sprung (drop, lift) styles move: 1 = up into place, -1 = down
+    const up =
+      style === 'descend' || style === 'drop' ? (spec.from === 'below' ? 1 : -1) : spec.from === 'above' ? -1 : 1;
     let stag = spec.stagger != null ? spec.stagger : style === 'type' ? 0.045 : STAGGER[by];
     if (spec.within != null && n > 1) stag = Math.min(stag, Math.max(0, spec.within - dur) / (n - 1));
     // line centres, for track
@@ -400,7 +421,7 @@
         c[1] = Math.max(c[1], r.x + r.w);
       });
     return runs.map((r) => {
-      const p = (t - unit(r) * stag) / dur,
+      const p = (t * speed - unit(r) * stag) / dur,
         e = out3(p),
         q = 1 - e,
         S = { a: 0, dx: 0, dy: 0, s: 1, r: 0, k: 0, b: 0, clip: false };
@@ -410,17 +431,19 @@
           S.a = smooth(p);
           break;
         case 'rise':
-          S.dy = q * r.h * 1.05;
-          S.k = -0.12 * q;
+        case 'descend':
+          S.dy = up * q * r.h * 1.05;
+          S.k = -0.12 * q * up;
           S.a = clamp01(p * 4);
           S.clip = true;
           break;
-        case 'drop': {
+        case 'drop':
+        case 'lift': {
           // ease out with a small settle (back ease, 6% over)
           const c1 = 1.2,
             x = clamp01(p) - 1,
             eb = 1 + (c1 + 1) * x * x * x + c1 * x * x;
-          S.dy = -(1 - eb) * r.size * 0.75;
+          S.dy = up * (1 - eb) * r.size * 0.75;
           S.a = clamp01(p * 3);
           break;
         }
@@ -694,9 +717,12 @@ void main(){
           return;
         }
         const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-        const STYLES = T.STYLES; // fade rise drop blur type scatter track
+        const STYLES = T.STYLES; // fade rise descend drop lift blur type scatter track
         const WORDS = 'Every letter on its own';
-        const CYCLE = 5; // seconds: arrive, hold, fade out together (one slow fade, never a flash)
+        // a cycle: every style arrives at its own designed pace (scaled by the speed buttons), holds, then all fade
+        // out together (one slow fade, never a flash)
+        let speed = 1;
+        const cycle = () => 4 / speed + 1.6;
         let by = 'letter',
           t0 = performance.now(),
           cells = [],
@@ -734,7 +760,8 @@ void main(){
           });
         };
         const frame = (now) => {
-          const t = ((now - t0) / 1000) % CYCLE;
+          const CYCLE = cycle(),
+            t = ((now - t0) / 1000) % CYCLE;
           // everything leaves together in the last 0.8 s of the cycle; the loop restarts on an empty screen
           const fade = 1 - Math.min(1, Math.max(0, (t - (CYCLE - 0.8)) / 0.6));
           let runs = [],
@@ -743,7 +770,7 @@ void main(){
           cells.forEach((c) => {
             const st = reduced.matches
               ? c.runs.map(() => ({ a: Math.min(1, t / 0.3), dx: 0, dy: 0, s: 1, r: 0, k: 0, b: 0, clip: false }))
-              : T.arrive(c.runs, { arrive: c.style, by, within: 2.6 }, t - 0.2);
+              : T.arrive(c.runs, { arrive: c.style, by, speed }, t - 0.2);
             const base = lines.length;
             lines.push(...c.lines);
             c.runs.forEach((r, k) => {
@@ -758,6 +785,13 @@ void main(){
           b.addEventListener('click', () => {
             by = b.dataset.by;
             document.querySelectorAll('[data-by]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+            t0 = performance.now();
+          })
+        );
+        document.querySelectorAll('[data-speed]').forEach((b) =>
+          b.addEventListener('click', () => {
+            speed = +b.dataset.speed;
+            document.querySelectorAll('[data-speed]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
             t0 = performance.now();
           })
         );

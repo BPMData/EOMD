@@ -7,7 +7,9 @@ GPU letter-by-letter type. Minor bump: a new file and an essay option. Essays bu
 
 - **`gl/type.js` (`DHS.gl.type`):** each letter (or word) is its own small rectangle on the GPU, cut from a letter
   sheet the browser draws at the screen's pixel density, and can move, scale, rotate, skew, fade, blur (a 28-tap
-  disc) and be clipped to its line. Arrival styles: `fade`, `rise`, `drop`, `blur`, `type`, `scatter`, `track`; by
+  disc) and be clipped to its line. Arrival styles: `fade`, `rise` (up from behind its line) and its opposite `descend`, `drop` (falls from
+  above with a small settle) and its opposite `lift`, `blur`, `type`, `scatter`, `track`; `from: 'above' | 'below'`
+  turns rise or drop round; `speed` scales a style's whole timing (0.5 = twice as slow); by
   letter, word or line, with a stagger; a pure function of time. Usable alone: `T.layout` places text itself
   (posters, title cards), `T.create(gl)` draws into a WebGL2 context you already use (a title inside a scene, in
   linear light for the lens). Joining and right-to-left scripts (Arabic, Hebrew, Devanagari, Thai, ...) arrive a word
@@ -20,7 +22,7 @@ GPU letter-by-letter type. Minor bump: a new file and an essay option. Essays bu
 - **Checks:** `E.typeCheck()` (every GPU word has ink inside its HTML box; under 2% of the ink lands outside the
   boxes) and `E.gpuType()`; `essay-qa.js` reports both.
 - The demo essay uses it: chapter `rise`, headlines `blur` by word, the big number `drop`, the takeaway `track`.
-  `players/type-demo.html` (`tools/build_type_demo.py`) loops every style, by letter, word or line.
+  `players/type-demo.html` (`tools/build_type_demo.py`) loops every style, by letter, word or line, at normal, half or quarter speed.
 - Fix: after a language switch the words layer now gets the screen size at once (data labels were misplaced until
   the window was resized).
 
