@@ -25,8 +25,8 @@
    silently", and the sound button (M) turns it on or off at any time; without it, just "Begin".
 
    Test hooks (stills, fresh-eyes review, MP4): E.seek(scene, beat, t), E.trans(scene, p), E.perf(scene), E.state(),
-   E.flashCheck(scene), E.contrast(), E.layoutCheck(), E.setLang(lang). Also on window.EOMD_ESSAY. Add ?manual to the URL to start paused with no start
-   screen (what the stills and MP4 tools use). */
+   E.flashCheck(scene), E.contrast(), E.layoutCheck(), E.typeCheck(), E.typeFlicker(), E.gpuType(), E.setLang(lang). Also on window.EOMD_ESSAY. Add ?manual to the URL to start paused with no start
+   screen (what the stills and MP4 tools use); ?type=0 shows every word as HTML (no letters on the GPU). */
 (function (G) {
   'use strict';
   const DHS = (G.DHS = G.DHS || {});
@@ -305,10 +305,16 @@
     // (re)build everything that holds words: timeline, words layer, progress bar, labels, start screen, help card
     const build = () => {
       TL = B.compile(essay, { transDur });
+      if (text && text.destroy) text.destroy();
       textRoot.innerHTML = '';
       text = DHS.essayText
-        ? DHS.essayText.create(textRoot, TL, essay, { reduced, host })
+        ? DHS.essayText.create(textRoot, TL, essay, { reduced, host, gpuType: params.get('type') !== '0' })
         : plainText(textRoot, TL, essay);
+      // a rebuilt layer (a new language) needs the screen size now, not at the next window resize
+      if (text.resize) {
+        const r = root.getBoundingClientRect();
+        text.resize(r.width, r.height);
+      }
       bar.innerHTML = '';
       bar.setAttribute('aria-label', ui.progress);
       segs = TL.chapters.map((c) => {
@@ -753,6 +759,9 @@
       textBoxes: () => text.boxes(),
       contrast: () => (text.contrast ? text.contrast() : []),
       layoutCheck: () => (text.layoutCheck ? text.layoutCheck() : []),
+      typeCheck: () => (text.typeCheck ? text.typeCheck() : []),
+      typeFlicker: () => (text.typeFlicker ? text.typeFlicker() : []),
+      gpuType: () => !!(text.gpuType && text.gpuType()),
       hideGlyphs: (on) => text.hideGlyphs(on),
       next,
       back,

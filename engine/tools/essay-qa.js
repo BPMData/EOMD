@@ -8,7 +8,8 @@
 //   report.md + report.json                      flash check per transition (3-per-second rule), WCAG contrast of
 //                                                every text block against the brightest and darkest picture under it
 //                                                (sampled through the beat), words or labels overlapping or cut off
-//                                                (same samples), the sound bed starting from "Begin with sound",
+//                                                (same samples), GPU letters drawn where the HTML put them
+//                                                (E.typeCheck) and their flicker (E.typeFlicker), the sound bed starting from "Begin with sound",
 //                                                ms per frame per scene, page errors
 // Exit code 1 if anything fails (a page error, a flash, contrast under AA).
 const { chromium } = require('playwright');
@@ -65,9 +66,11 @@ const fs = require('fs');
     stills: [],
     flashes: [],
     contrast: [],
+    type: [],
     perf: [],
     errors,
   };
+  report.typeFlicker = await p.evaluate(() => (window.EOMD_ESSAY.typeFlicker ? window.EOMD_ESSAY.typeFlicker() : []));
   const name = (i, rest) => `s${String(i + 1).padStart(2, '0')}-${info.scenes[i].id}-${rest}.png`;
 
   for (let i = 0; i < info.scenes.length; i++) {
@@ -85,6 +88,11 @@ const fs = require('fs');
         const f = name(i, `b${j + 1}-${w}`);
         await p.screenshot({ path: path.join(outDir, f) });
         report.stills.push(f);
+        // GPU letters: once every unit has arrived, each word has ink in its HTML box and little lands outside
+        if (w === 'shown') {
+          const tc = await p.evaluate(() => (window.EOMD_ESSAY.typeCheck ? window.EOMD_ESSAY.typeCheck() : []));
+          tc.forEach((r) => report.type.push(Object.assign({ scene: S.id, beat: j + 1 }, r)));
+        }
       }
       // contrast: sample through the beat (arrival done .. end of hold), keep the worst
       const c = await p.evaluate(
@@ -169,6 +177,16 @@ const fs = require('fs');
         `sound: ${report.sound.smallSpeakerGapDb} dB quieter above 300 Hz (phone and laptop speakers lose it; keep within 6 dB)`
       );
   }
+  report.typeFlicker
+    .filter((x) => !x.pass)
+    .forEach((x) => bad.push(`type flicker: ${JSON.stringify(x.spec)} ${x.perSecond} per second (3 at most)`));
+  report.type
+    .filter((x) => !x.pass)
+    .forEach((x) =>
+      bad.push(
+        `type: ${x.scene} beat ${x.beat} "${String(x.text).slice(0, 30)}": ${x.inked}/${x.words} words drawn, ${(x.stray * 100).toFixed(1)}% of ink outside the words`
+      )
+    );
   report.flashes.filter((f) => !f.pass).forEach((f) => bad.push(`flash: ${f.scene} (${f.type}) ${f.maxPerSecond}/s`));
   report.contrast
     .filter((c) => !c.pass)
@@ -202,6 +220,17 @@ const fs = require('fs');
             `- ${x.scene} b${x.beat}: ${x.problem} "${String(x.a).slice(0, 40)}"${x.b ? ` / "${String(x.b).slice(0, 40)}"` : ''}`
         )
       : ['- none']),
+    ``,
+    `## GPU letters (drawn where the HTML put them: every word inked, under 2% of ink outside the words)`,
+    ...(report.type.length
+      ? report.type.map(
+          (x) =>
+            `- ${x.scene} b${x.beat} "${String(x.text).slice(0, 40)}": ${x.inked}/${x.words} words, ${(x.stray * 100).toFixed(1)}% outside ${x.pass ? 'ok' : 'FAIL'}`
+        )
+      : ['- none (the essay draws no letters on the GPU, or no WebGL2)']),
+    ...report.typeFlicker.map(
+      (x) => `- arrival ${JSON.stringify(x.spec)}: ${x.perSecond} flashes a second at worst ${x.pass ? 'ok' : 'FAIL'}`
+    ),
     ``,
     `## Sound`,
     report.sound

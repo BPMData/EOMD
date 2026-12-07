@@ -23,6 +23,7 @@ match the files.
 | `gl/scenes.js` | Shader scenes: `field`, `bars`, `tally`, `areas`, `nested`, `plain`; each lays out again for portrait. | `engine/src/gl/scenes.js` |
 | `gl/transitions.js` | Transitions: `cut`, `crossfade`, `dip`, `wipe`, `dissolve`, `push`. | `engine/src/gl/transitions.js` |
 | `gl/host.js` | `DHS.gl.host`: draws scenes into buffers, runs the transition, then the lens on the GPU texture. | `engine/src/gl/host.js` |
+| `gl/type.js` | `DHS.gl.type`: letters on the GPU, each its own rectangle from a sharp letter sheet; arrival styles (`fade`, `rise`, `descend`, `drop`, `lift`, `blur`, `type`, `scatter`, `track`, and in 3D `spin`, `flip`, `swing`) by letter, word or line, with `speed`; `T.flicker` checks the 3-flashes-a-second limit. Lays text out itself or takes the browser's positions from HTML; draws on its own transparent canvas or into your WebGL2 context. | `engine/src/gl/type.js` |
 | `tools/essay-qa.js` | Node + Playwright (not for the page): stills of every beat and transition; flash, contrast, layout (overlaps, cut off), sound and speed report. | `engine/tools/essay-qa.js` |
 | `tools/render-bed.js` | Node (not for the page): the drone bed to a WAV, to check its loudness with ffmpeg. | `engine/tools/render-bed.js` |
 
@@ -34,8 +35,8 @@ code that uses `DHS.dsp`; `fx/lens.js` stands alone.
 ### A motion essay
 
 Inline in this order: `essay/beats.js`, `essay/track.js`, `audio/dsp.js`, `audio/bed.js` (for sound),
-`fx/lens.js`, `gl/gl.js`, `gl/transitions.js`, `gl/scenes.js`, `gl/host.js`, `essay/text.js`,
-`essay/player.js`. Put each language's words in the page as a track, then start:
+`fx/lens.js`, `gl/gl.js`, `gl/transitions.js`, `gl/scenes.js`, `gl/host.js`, `gl/type.js` (for letters on the
+GPU), `essay/text.js`, `essay/player.js`. Put each language's words in the page as a track, then start:
 
 ```html
 <script type="application/json" data-eo-track="en">{ "lang": "en", "title": "...", "text": { ... } }</script>
@@ -49,6 +50,7 @@ const ESSAY = {
   lang: 'en',                                                  // used when no track matches the viewer
   lens: { bloom: 0.12, streak: 0, vignette: 0.28 },            // or null for no lens
   sound: { bed: { lufs: -28 } },                               // or null: no sound, the start screen says "Begin"
+  type: { chapter: 'rise', headline: { arrive: 'blur', by: 'word' } },  // kinds whose letters arrive on the GPU
   templates: {
     country: { steps: [
       { scene: 'bars', fields: ['population', 'murdered', 'survived'], data: { grow: 1 }, beats: [{ dur: 1.2 }, { dur: 3 }] },
@@ -87,6 +89,10 @@ const ESSAY = {
   `bottom-left`, `bottom-right` (full width on portrait screens; a left column on very wide ones, aspect 1.9 and up). Kinds: `body`, `headline`, `chapter`, `quote`,
   `source`, `number`, `note`, `takeaway`. Restyle with CSS variables on `.eo-root`: `--eo-ink`, `--eo-bg`,
   `--eo-font`, `--eo-display`, `--eo-serif`, `--eo-accent`.
+- **Letters on the GPU** (`gl/type.js` inlined): `essay.type` maps a kind to an arrival, a style name or
+  `{ arrive, by: 'letter' | 'word' | 'line', stagger, dur }`; a beat overrides it with `type: { kind: ... }` or
+  `type: false`. The HTML still lays out the words (and keeps the patch, screen readers and every check); the GPU
+  draws each letter where the browser put it. `?type=0`, no WebGL2 or prefers-reduced-motion give plain HTML words.
 - `?lang=es` picks a track; with several tracks a language menu appears. A track marked `"draft": true` shows as
   "(draft)" in the menu and is reported in the console.
 - A new scene is a cartridge in `DHS.gl.scenes` (`frag`, `layout(data, aspect)`, `labels`, `marks`); lay it out for
@@ -96,11 +102,27 @@ const ESSAY = {
 - Before review, at both shapes: `node tools/essay-qa.js essay.html out-wide/ 1920 1080` and
   `node tools/essay-qa.js essay.html out-phone/ 390 844` (add `lang=es` as a fifth argument for another track).
   Each writes the stills and a pass/fail report: flashes, WCAG contrast, overlaps and cut-off words, the sound bed
-  starting and its small-speaker check, text covering data marks, page errors. The bed's loudness:
+  starting and its small-speaker check, text covering data marks, GPU letters drawn where the HTML put them, page
+  errors. The bed's loudness:
   `node tools/render-bed.js bed.wav` (prints the full-band and above-300-Hz loudness; within 6 dB passes), then
   `ffmpeg -nostats -i bed.wav -filter_complex ebur128=peak=true:framelog=quiet -f null -`.
 - EOMD's demo essay (`engine/essay-demo/`, built by `tools/build_essay_demo.py` into `players/essay-demo.html`) shows
   every part with placeholder words and made-up numbers, in English and a draft Spanish track.
+
+### GPU type on its own
+
+```js
+const T = DHS.gl.type;
+const R = T.create(canvas);                                     // a transparent overlay canvas (its own WebGL2)
+const { runs, lines } = T.layout('A title card', { size: 72, weight: 600, x: 80, y: 200, width: 900 });
+function frame(t) {
+  R.draw(runs, T.arrive(runs, { arrive: 'rise', by: 'letter' }, t), { W: innerWidth, H: innerHeight, dpr: devicePixelRatio, lines });
+}
+```
+
+Inside a scene: `T.create(gl, { linear: true })` with your context, then `R.draw(..., { fb: target.f, W, H, dpr,
+clear: false })` draws into your buffer in linear light, so the lens finishes it. The sampler
+(`engine/type-demo/`, built by `tools/build_type_demo.py` into `players/type-demo.html`) loops every style.
 
 ### The lens and the DSP
 

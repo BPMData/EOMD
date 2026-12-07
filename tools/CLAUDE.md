@@ -21,6 +21,7 @@ Status, the regression history and known limits: `tools/STATUS.md`.
 | `hershey_words.py` | Makes the `living/words*.json` files for any word list (`VARIANT`) |
 | `build_kit.py` | Builds `kit/` (engine parts ProofEr copies in) from their engine sources, with headers, and rewrites `kit/KIT.json` (sha256 of every file; the version is set by hand, with a `kit/CHANGELOG.md` section). `MODE = 'check'` changes nothing and lists problems; CI runs it |
 | `build_essay_demo.py` | The kit's demo motion essay: `engine/essay-demo/` with the kit copies inlined → `dist/essay-demo.html`, copied to `players/essay-demo.html`. Stops if the kit is stale (run `build_kit.py` first). Check it with `node engine/tools/essay-qa.js players/essay-demo.html <outDir>` |
+| `build_type_demo.py` | The GPU type sampler: `engine/type-demo/dev.html` with `kit/gl/type.js` inlined → `dist/type-demo.html`, copied to `players/type-demo.html`. Stops if the kit is stale |
 | `check_stage_reads.py` | The peeking audit: restricted reads before a new piece's toolbox gate, from the stage logs `proj/*/access.jsonl` (written by the hook `.claude/hooks/stage_log.py`). Warnings only; CI runs it |
 | `eval_new_piece.py` | The first-question eval: a one-sentence new-piece request on a copy of the repo (Sonnet, read-only, capped at $0.50), checking files opened, context and cost before the first question; PASS/FAIL. CI runs it (`.github/workflows/eval.yml`) when the context files change and an `ANTHROPIC_API_KEY` secret exists |
 
@@ -32,7 +33,7 @@ Never render an MP4 by hand in a sandbox: use `html_to_mp4.py` (it drives `?manu
 
 ## Publishing a build
 `players/` holds published copies of `dist/jukebox.html`, `pltw-cse.html`, `cdrom-player.html`, `cdrom-ambient.html`,
-`living-player.html`, `living-player-cs.html`, `living-player-ex.html`, `danbury-academies-clock.html`, `sanctioned-corporate-calm.html` and `essay-demo.html` (their build copies them there itself), `gen/dist/gen-player.html` and
+`living-player.html`, `living-player-cs.html`, `living-player-ex.html`, `danbury-academies-clock.html`, `sanctioned-corporate-calm.html`, `essay-demo.html` and `type-demo.html` (their build copies them there itself), `gen/dist/gen-player.html` and
 `proj/cse-loop/cse-loop.html` (built in place by `proj/cse-loop/build.py`, published as `players/cse-loop.html`). After rebuilding
 one, copy it into `players/` and commit, so the public copies don't go stale. Only publish a build that loads without
 script errors. Adding or renaming a player: update `index.html` (the Pages landing page; `.nojekyll` must stay, or Pages
