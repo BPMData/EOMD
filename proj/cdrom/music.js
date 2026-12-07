@@ -524,19 +524,22 @@ const MUS = (() => {
     if (!ctx) return;
     const t = ctx.currentTime;
     if (began && !playing) {
-      if (!need(active, 0, true)) return;
+      const wi = introFor(active),
+        ib = wi ? needIntro(true) : null;
+      // Nov 21 (Bryan: the airship link's melody was skipped, and it took ~20 s): the intro is the opening, so it is rendered FIRST and
+      // waited for (INTRO_WAIT at most). It used to be asked for only after the first section was ready, so it missed its cue and the
+      // tune never played. Its stream's first section is silent under it (chips) or dropped by startIntro (Overclock), so no waiting for that.
+      if (wi && !ib && performance.now() - beganAt < INTRO_WAIT) return;
+      if (!ib && !need(active, 0, true)) return;
       const t0 = t + 0.12;
       GRID = [{ t: t0, i: 0, ...segOf(scOf(active)) }];
       playing = true;
-      if (introFor(active)) {
-        const ib = needIntro();
-        if (ib) startIntro(null, t0, ib);
-      }
+      if (ib) startIntro(null, t0, ib);
       sb.textContent = snd.muted ? 'Unmute' : 'Mute';
       bus.gain.cancelScheduledValues(t);
       bus.gain.setValueAtTime(0, t);
-      bus.gain.linearRampToValueAtTime(target(), t + 2.5);
-    }
+      bus.gain.linearRampToValueAtTime(target(), t + (ib && GO ? 0.3 : 2.5));
+    } // the ?go / ?airship launch: sound at once, no 2.5 s fade-in
     if (!playing) return;
     const i0 = idx(t);
     while (GRID.length > 1 && GRID[1].t < t - 120) GRID.shift();
@@ -582,21 +585,25 @@ const MUS = (() => {
     }
     stepMode();
   }
-  function needIntro() {
+  let beganAt = 0;
+  const INTRO_WAIT = 15000; // ms start() will wait for the intro before giving up and starting without it
+  function needIntro(urgent) {
     if (introBuf) return introBuf;
     if (introRaw && ctx) {
       introBuf = toBuf(introRaw[0], introRaw[1]);
       introRaw = null;
       return introBuf;
     }
-    if (!introReq && INTRO_ON) {
-      introReq = true;
-      submit('intro', 0, null, false, (L, R) => {
-        introRaw = [L, R];
-      });
+    if (INTRO_ON) {
+      if (!introReq) {
+        introReq = true;
+        submit('intro', 0, null, !!urgent, (L, R) => {
+          introRaw = [L, R];
+        });
+      } else if (urgent) submit('intro', 0, null, true, null);
     }
     return null;
-  }
+  } // urgent: jump the render queue
   const curves = () => {
     const up = new Float32Array(64),
       dn = new Float32Array(64);
@@ -745,14 +752,21 @@ const MUS = (() => {
     s.want = true;
     s.g.gain.value = 1;
     began = true;
+    beganAt = performance.now();
     snd.started = true;
     sb.textContent = 'Preparing sound…';
     setup();
-    need(active, 0, true);
+    if (introFor(active)) needIntro(true);
+    else need(active, 0, true);
     clearInterval(tmr);
     tmr = setInterval(tick, 400);
+    tick();
+    const ff = setInterval(() => {
+      if (playing || performance.now() - beganAt > 60000) clearInterval(ff);
+      else tick();
+    }, 50);
     return true;
-  }
+  } // tick now and every 50 ms until playing: the 400 ms poll made the start late
   function gain() {
     if (!bus) return;
     const g = bus.gain,
@@ -766,15 +780,17 @@ const MUS = (() => {
       p ? ctx.suspend() : ctx.resume();
     } catch (e) {}
   }
+  const pfDone = new Set();
   function prefetch(key) {
     const k = keyFor(mode, key);
-    if (!k || !scOf(k) || ctx) return;
+    if (!k || !scOf(k) || ctx || pfDone.has(k)) return;
+    pfDone.add(k);
     setup();
+    if (introFor(k)) needIntro();
     submit(k, 0, null, false, (L, R) => {
       if (!ctx) raw.set(k + '|0', [L, R]);
     });
-    if (introFor(k)) needIntro();
-  }
+  } // the intro is queued before the first section
 
   /* ---------- channel switches: crossfade on a bar line ---------- */
   function want(key) {
