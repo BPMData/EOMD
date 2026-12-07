@@ -1,5 +1,29 @@
 # Kit changelog
 
+## 0.5.0 (2026-12-07)
+
+GPU letter-by-letter type. Minor bump: a new file and an essay option. Essays built on 0.4.0 play unchanged (no
+`type` option, no GPU letters).
+
+- **`gl/type.js` (`DHS.gl.type`):** each letter (or word) is its own small rectangle on the GPU, cut from a letter
+  sheet the browser draws at the screen's pixel density, and can move, scale, rotate, skew, fade, blur (a 28-tap
+  disc) and be clipped to its line. Arrival styles: `fade`, `rise`, `drop`, `blur`, `type`, `scatter`, `track`; by
+  letter, word or line, with a stagger; a pure function of time. Usable alone: `T.layout` places text itself
+  (posters, title cards), `T.create(gl)` draws into a WebGL2 context you already use (a title inside a scene, in
+  linear light for the lens). Joining and right-to-left scripts (Arabic, Hebrew, Devanagari, Thai, ...) arrive a word
+  at a time so their letter shapes stay whole; colour emoji keep their colours.
+- **Essays:** `essay.type` picks the kinds of text whose letters arrive on the GPU, e.g.
+  `{ chapter: 'rise', headline: { arrive: 'blur', by: 'word' } }`; a beat can override it (`type: { ... }`, or
+  `type: false`). The HTML words still do the layout, the patch, screen readers and the contrast and layout checks;
+  their letters go invisible and the GPU draws each one where the browser put it, on a transparent canvas above.
+  Without WebGL2, with `?type=0`, or under prefers-reduced-motion the words are plain HTML again.
+- **Checks:** `E.typeCheck()` (every GPU word has ink inside its HTML box; under 2% of the ink lands outside the
+  boxes) and `E.gpuType()`; `essay-qa.js` reports both.
+- The demo essay uses it: chapter `rise`, headlines `blur` by word, the big number `drop`, the takeaway `track`.
+  `players/type-demo.html` (`tools/build_type_demo.py`) loops every style, by letter, word or line.
+- Fix: after a language switch the words layer now gets the screen size at once (data labels were misplaced until
+  the window was resized).
+
 ## 0.4.0 (2026-12-01)
 
 Fixes from ProofEr's review of the essay demo. Minor bump: the fixes add knobs and a scene method. Essays built on

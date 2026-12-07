@@ -1,21 +1,22 @@
 {
-  "version": "0.4.0",
+  "version": "0.5.0",
   "license": "AGPL-3.0-only",
   "files": {
-    "CHANGELOG.md": "2db6b51215e85f2a8d910fa65c2512684e26bb3215e0445dec2b191f41dc117d",
-    "README.md": "e69c6331a950509c4a2b886dfbb71fd4e398959a617868a36b5b7cf362b63860",
+    "CHANGELOG.md": "b4de9091f45a581604d46f8712e094840cea97ae91b640aa25cc7645e8fdf07a",
+    "README.md": "153b6a642003ec09af2c77265ad2e4d28aefe0d2b51aa5379c0d0eff46ee7ef5",
     "audio/bed.js": "b698640a549df2e5939db03ecefa82e6a2f3e963ab64bb234c6358c35ae0c395",
     "audio/dsp.js": "0d12522bbf01dce3ac69b2cc76e8a677ab396d422afbe642a58d566873d2992e",
     "essay/beats.js": "70414f4cfbe753ba0bd8691c8e03c22beaf9282a475089ce0faac2ecab7d119c",
-    "essay/player.js": "4534582b972757c697598b05d04d55f729d706524f97ba15e9e805bd0cdb8feb",
-    "essay/text.js": "1d26d7d7dcb76e6b60554c783384b163854c98adf2cee012584f13a3230189ff",
+    "essay/player.js": "33ff804ec5ceea25a337099bd92f50bdfdf87fe84edb03c957e05ec59db7716e",
+    "essay/text.js": "6bc7f63396bce74efccc2bd68bcff4e85b295685e48b6f84dc6e6ffd401d6adb",
     "essay/track.js": "94b8c959f64b372c8e6566051aeec8bdb70cfce708498376929623a830fdbb5a",
     "fx/lens.js": "0eda5b4e85ea57131acdb7f90adb794744f29c29291e7cf5a03e8fbe0a41b674",
     "gl/gl.js": "2a939e8ac5e4b9fec4e19f97dc6cf5694dd2b4c9c5c6701926ae241a969a84f6",
     "gl/host.js": "9f44908e53d04407e35bc34ff085a3f24ebda82e09a95b60c5fc92c6321865b6",
     "gl/scenes.js": "f9e50cabbd19c419db9049ca638a648e96b297ac6f1657bef0fb735cfb4f41a6",
     "gl/transitions.js": "66f9534be61589d62e150492234b9c9235ec75947deec7be5475bbc894047e92",
-    "tools/essay-qa.js": "b6e04757214f47c8de948c9cb4773e1796eb172216e4136b789582b5651c8e1d",
+    "gl/type.js": "f705097cdc5c66d9c75f8686d92f599a358cd0aa03a965d7f43dec30592f33f4",
+    "tools/essay-qa.js": "67273507f9b63383768bbc0bc767b5844db8766435993125024d8804e22be65a",
     "tools/render-bed.js": "2b75eef55fdd052cb33ec7ddbdfa72e48331f86d4e7c418fa73a030658e78699"
   }
 }

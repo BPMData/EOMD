@@ -27,12 +27,16 @@ bed (`engine/src/audio/bed.js`, ffmpeg-checked), a sources chapter with working 
 small-speaker check), small type got bigger on laptops, and text can no longer cover data marks (checked; a side
 layout for phones held sideways).
 
+**Kit v0.5.0 (Dec 7, 2026): GPU letter-by-letter type** (§3): `engine/src/gl/type.js`, essays opt in with
+`essay.type`; sampler `players/type-demo.html`. Not yet seen on a real GPU, phone or TV (tested in SwiftShader).
+
 **Next, in order** (not started):
-1. **GPU letter-by-letter type** (§3).
-2. **Sound hits and effects** (§4); beds that know the cut. One drone bed is done (v0.3.0).
-3. **MP4 export of an essay** (§6): `tools/html_to_mp4.py` stepping the fixed clock via `EOMD_ESSAY.at(t)`, with the
-   bed rendered offline (`DHS.bed.steps`).
-4. Adaptive quality and warm-up (§5); linked/portal transitions and scene snapshots (§1); scrambled headlines (§3).
+1. **Sound hits and effects** (§4); beds that know the cut. One drone bed is done (v0.3.0).
+2. **MP4 export of an essay** (§6): `tools/html_to_mp4.py` stepping the fixed clock via `EOMD_ESSAY.at(t)`, with the
+   bed rendered offline (`DHS.bed.steps`). The GPU letters are on their own canvas (`preserveDrawingBuffer`), so a
+   page screenshot includes them.
+3. Adaptive quality and warm-up (§5); linked/portal transitions and scene snapshots (§1); scrambled headlines (§3);
+   GPU type inside a 3D scene (the hook is there: `T.create(gl, { linear: true })`, no scene uses it yet).
 
 **Dropped from the essay player (ProofEr, Dec 1):** presenter notes (N), the second window (P) and the scene grid
 (O). Essays play by themselves; revisit only if a presented talk comes along.
@@ -56,7 +60,7 @@ videos blur the line between interactive scrollytelling and video." Not yet: see
   - the GPU toolkit, scene host and shader scene cartridges (§1): **v0.2.0**;
   - the DSP and sliced synthesis (`P.steps`, `P.runAsync`);
   - the beat model and essay player shell (§2, §5): **v0.2.0**;
-  - GPU type (§3) and sound hits and beds (§4).
+  - GPU type (§3): **v0.5.0**; sound hits and beds (§4).
   Every file needs only the `DHS` namespace.
 - [ ] **`kit/KIT.json`: the kit's manifest, agreed with ProofEr (Nov 28).** ProofEr's sync script is being written
   against this exact shape, so change it only together with ProofEr:
@@ -158,13 +162,15 @@ tokens today).
   seeded random generator in place of `Math.random`.
 
 ## 3. Type
-- [ ] **GPU letter-by-letter type** (The Last Boring Slide's `TextBlock`):
+- [x] **GPU letter-by-letter type** (The Last Boring Slide's `TextBlock`). v0.5.0: `engine/src/gl/type.js`, all but a
+  scene that uses it in 3D:
   - each letter is its own small rectangle on the GPU, drawn from a letter sheet the browser renders sharp at the
     screen's pixel density;
   - per letter: move, scale, rotate, skew, fade, blur (a 28-tap disc), colour and clip;
   - arrival styles: rise, blur, type, fade, scatter, track, drop, by letter, word or line, with stagger;
   - it can also sit inside a 3D scene.
-  Lives in: `engine/src/gl/type.js`; later the gen `type` layer.
+  Lives in: `engine/src/gl/type.js`; later the gen `type` layer. In essays the HTML keeps the layout and the GPU
+  draws each letter where the browser put it (`E.typeCheck()` checks that).
 - [x] **HTML text over the picture** (Q-Day's way, for long copy and sources). v0.2.0: `engine/src/essay/text.js`, all
   but the scrambled headlines:
   - named positions (corners, centre, quote, chapter card, giant number);

@@ -25,6 +25,7 @@ KIT_FOR = {
     '../src/gl/transitions.js': 'gl/transitions.js',
     '../src/gl/scenes.js': 'gl/scenes.js',
     '../src/gl/host.js': 'gl/host.js',
+    '../src/gl/type.js': 'gl/type.js',
     '../src/essay/text.js': 'essay/text.js',
     '../src/essay/player.js': 'essay/player.js',
 }

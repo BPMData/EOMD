@@ -1,0 +1,199 @@
+<!doctype html>
+<!-- Dev page for the GPU type sampler: every arrival style of engine/src/gl/type.js on a loop, laid out with T.layout
+     (no HTML words), drawn on one canvas. Open it directly; tools/build_type_demo.py inlines the kit copy into
+     players/type-demo.html. Placeholder words only. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>GPU type sampler (dev)</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #070708;
+        color: #f3f0e8;
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        overflow: hidden;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .ui {
+        position: fixed;
+        left: max(16px, env(safe-area-inset-left));
+        right: max(16px, env(safe-area-inset-right));
+        bottom: max(14px, env(safe-area-inset-bottom));
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+        transition: opacity 0.5s;
+      }
+      .idle .ui {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .idle {
+        cursor: none;
+      }
+      button {
+        font: inherit;
+        font-size: 15px;
+        color: inherit;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 6px;
+        padding: 8px 14px;
+        min-height: 38px;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'] {
+        background: rgba(255, 255, 255, 0.24);
+      }
+      .lab {
+        position: fixed;
+        font-size: clamp(13px, 0.6vw + 0.8vmin, 18px);
+        opacity: 0.7;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .nogl {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font-size: 20px;
+        padding: 24px;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas aria-hidden="true"></canvas>
+    <div class="ui">
+      <button data-by="letter" aria-pressed="true">By letter</button>
+      <button data-by="word" aria-pressed="false">By word</button>
+      <button data-by="line" aria-pressed="false">By line</button>
+      <button data-restart>Start again</button>
+    </div>
+    <script src="../src/gl/type.js"></script>
+    <script>
+      (() => {
+        const T = DHS.gl.type;
+        const cv = document.querySelector('canvas');
+        const R = T.create(cv);
+        if (!R.ok) {
+          const d = document.createElement('div');
+          d.className = 'nogl';
+          d.textContent = 'This sampler needs WebGL2, which this browser does not offer.';
+          document.body.appendChild(d);
+          return;
+        }
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+        const STYLES = T.STYLES; // fade rise drop blur type scatter track
+        const WORDS = 'Every letter on its own';
+        const CYCLE = 5; // seconds: arrive, hold, fade out together (one slow fade, never a flash)
+        let by = 'letter',
+          t0 = performance.now(),
+          cells = [],
+          W = 1,
+          H = 1;
+        const labels = STYLES.map((s) => {
+          const d = document.createElement('div');
+          d.className = 'lab';
+          d.textContent = s;
+          document.body.appendChild(d);
+          return d;
+        });
+        const layout = () => {
+          W = innerWidth;
+          H = innerHeight;
+          R.resize(W, H, Math.min(2, devicePixelRatio || 1));
+          const cols = W >= H * 1.2 ? 2 : 1,
+            rows = Math.ceil(STYLES.length / cols);
+          const top = Math.max(24, H * 0.05),
+            bottom = document.querySelector('.ui').offsetHeight + 34,
+            cellH = (H - top - bottom) / rows,
+            cellW = W / cols;
+          const size = Math.max(18, Math.min(cellH * 0.4, cellW * 0.075));
+          cells = STYLES.map((s, i) => {
+            const c = i % cols,
+              r = Math.floor(i / cols);
+            const x = c * cellW + cellW * 0.08,
+              y = top + r * cellH;
+            labels[i].style.left = x + 'px';
+            labels[i].style.top = y + 'px';
+            return Object.assign(
+              T.layout(WORDS, { size, weight: 600, x, y: y + cellH * 0.28, width: cellW * 0.84, align: 'left' }),
+              { style: s }
+            );
+          });
+        };
+        const frame = (now) => {
+          const t = ((now - t0) / 1000) % CYCLE;
+          // everything leaves together in the last 0.8 s of the cycle; the loop restarts on an empty screen
+          const fade = 1 - Math.min(1, Math.max(0, (t - (CYCLE - 0.8)) / 0.6));
+          let runs = [],
+            states = [],
+            lines = [];
+          cells.forEach((c) => {
+            const st = reduced.matches
+              ? c.runs.map(() => ({ a: Math.min(1, t / 0.3), dx: 0, dy: 0, s: 1, r: 0, k: 0, b: 0, clip: false }))
+              : T.arrive(c.runs, { arrive: c.style, by, within: 2.6 }, t - 0.2);
+            const base = lines.length;
+            lines.push(...c.lines);
+            c.runs.forEach((r, k) => {
+              runs.push(Object.assign({}, r, { line: base + r.line }));
+              states.push(st[k]);
+            });
+          });
+          R.draw(runs, states, { lines, alpha: fade });
+          requestAnimationFrame(frame);
+        };
+        document.querySelectorAll('[data-by]').forEach((b) =>
+          b.addEventListener('click', () => {
+            by = b.dataset.by;
+            document.querySelectorAll('[data-by]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+            t0 = performance.now();
+          })
+        );
+        document.querySelector('[data-restart]').addEventListener('click', () => (t0 = performance.now()));
+        // controls hide after 3 s without a real pointer move
+        let idle = 0,
+          mx = null,
+          my = null;
+        const wake = () => {
+          document.body.classList.remove('idle');
+          clearTimeout(idle);
+          idle = setTimeout(() => document.body.classList.add('idle'), 3000);
+        };
+        addEventListener('pointermove', (e) => {
+          if (mx != null && Math.abs(e.clientX - mx) + Math.abs(e.clientY - my) > 2) wake();
+          mx = e.clientX;
+          my = e.clientY;
+        });
+        addEventListener('pointerdown', wake);
+        addEventListener('resize', layout);
+        R.atlas.onchange = layout;
+        layout();
+        wake();
+        window.EOMD_TYPE_DEMO = {
+          at(t) {
+            t0 = performance.now() - t * 1000;
+          },
+        };
+        requestAnimationFrame(frame);
+      })();
+    </script>
+  </body>
+</html>

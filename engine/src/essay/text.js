@@ -16,8 +16,18 @@
    Behind each group is a soft dark patch (a dark rounded box with soft edges, no glow) so the words hold on any picture.
    Data labels from the scene (DHS.gl.sceneLabels: values, categories, the placeholder note) are drawn here too.
 
-   const X = DHS.essayText.create(root, timeline, essay, { reduced, host });
+   Letters on the GPU (DHS.gl.type, when inlined): essay.type picks kinds of text whose letters arrive one by one,
+   e.g. { chapter: 'rise', headline: { arrive: 'blur', by: 'word' }, takeaway: 'fade' } (a string is the arrival
+   style; see gl/type.js for styles and knobs). A beat can override it: { dur, type: { headline: 'drop' } }, or
+   type: false for plain words. The HTML still lays the words out (wrapping, patch, screen readers, the checks);
+   its letters go invisible and the GPU draws each one exactly where the browser put it, on a transparent canvas
+   above the words. Without WebGL2, with ?type=0 (opts.gpuType false) or under prefers-reduced-motion, the same
+   words show as HTML.
+
+   const X = DHS.essayText.create(root, timeline, essay, { reduced, host, gpuType });
    X.render(state);  X.resize(w, h);  X.boxes();  X.hideGlyphs(on);
+   X.typeCheck()  ->  [{ key, text, words, inked, stray, pass }]  every GPU-drawn word has ink inside its HTML box
+                     and almost none lands outside the boxes (letters drawn where the HTML put them)
    X.contrast()  ->  [{ key, text, kind, ratio, need, against, pass }]  WCAG contrast of each visible group against
                      the brightest and darkest picture pixels under it, with the patch composited in
    Restyle with CSS variables on the player root: --eo-ink, --eo-font, --eo-display, --eo-serif, --eo-patch. */
@@ -40,7 +50,7 @@
     label: 0.68,
   };
   const CSS = `
-.eo-text{position:absolute;inset:0;pointer-events:none;color:var(--eo-ink,#f3f0e8);--m:max(5vw,env(safe-area-inset-left));--mt:max(8vh,calc(env(safe-area-inset-top) + 66px));--mb:calc(max(8vh,env(safe-area-inset-bottom)) + 44px)}
+.eo-text{position:absolute;inset:0;z-index:0;pointer-events:none;color:var(--eo-ink,#f3f0e8);--m:max(5vw,env(safe-area-inset-left));--mt:max(8vh,calc(env(safe-area-inset-top) + 66px));--mb:calc(max(8vh,env(safe-area-inset-bottom)) + 44px)}
 .eo-pos{position:absolute;display:grid}
 .eo-pos>.eo-g{grid-area:1/1;position:relative;padding:.9em 1.3em}
 .eo-g>.eo-patch{position:absolute;inset:0;z-index:-1;border-radius:1.4em;background:rgba(0,0,0,var(--a));box-shadow:0 0 2.6em 1.2em rgba(0,0,0,var(--a))}
@@ -61,6 +71,9 @@
 .eo-k-number{font-family:var(--eo-display,inherit);font-size:clamp(44px,5vw + 4vmin,150px);line-height:1;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .eo-w{display:inline-block;will-change:opacity}
 .eo-hide .eo-w,.eo-hide .eo-lb{color:transparent!important}
+.eo-type{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.eo-gpu-on .eo-gpu .eo-w{-webkit-text-fill-color:transparent}
+.eo-hide .eo-type{visibility:hidden}
 .eo-lb{position:absolute;left:0;top:0;white-space:nowrap;font-size:clamp(13px,.5vw + .9vmin,22px);font-variant-numeric:tabular-nums;padding:.25em .6em;
  border-radius:.8em;
  background:rgba(0,0,0,${PATCH.label});box-shadow:0 0 .9em .4em rgba(0,0,0,${PATCH.label})}
@@ -116,6 +129,35 @@
     let W = 1,
       H = 1;
 
+    // letters on the GPU: a transparent canvas above the words, when the essay asks for it and WebGL2 is there
+    const TY = DHS.gl && DHS.gl.type;
+    const styleFor = (kind, beat) => {
+      if (!TY || beat.type === false) return null;
+      const o = beat.type && beat.type[kind] !== undefined ? beat.type[kind] : essay.type ? essay.type[kind] : null;
+      return o ? (typeof o === 'string' ? { arrive: o } : o) : null;
+    };
+    const wantGpu =
+      TY &&
+      opts.gpuType !== false &&
+      (essay.scenes || []).some((sc) =>
+        (sc.beats || []).some((b) => (b.text || []).some((x) => x && !x.items && styleFor(x.kind || 'body', b)))
+      );
+    let typeR = null,
+      lgen = 1,
+      gpuWas = false;
+    if (wantGpu) {
+      const cv = el('canvas', 'eo-type', layer);
+      cv.setAttribute('aria-hidden', 'true');
+      typeR = TY.create(cv);
+      if (!typeR.ok) {
+        cv.remove();
+        typeR = null;
+      } else {
+        typeR.atlas.onchange = () => lgen++;
+        if (doc.fonts && doc.fonts.addEventListener) doc.fonts.addEventListener('loadingdone', () => lgen++);
+      }
+    }
+
     // build every scene's groups once
     const scenes = essay.scenes.map((spec, i) => {
       const S = TL.scenes[i],
@@ -142,7 +184,7 @@
           const words = [],
             blocks = [];
           // exact text: words become spans, the whitespace between them is kept as it was
-          const addWords = (parent, str, kind) => {
+          const addWords = (parent, str, kind, gpu) => {
             const bw = [];
             String(str == null ? '' : str)
               .split(/(\s+)/)
@@ -154,7 +196,14 @@
                 words.push({ el: w, whole: kind === 'number', last: '' });
                 bw.push(w);
               });
-            blocks.push({ kind, text: String(str), words: bw });
+            blocks.push({
+              kind,
+              text: String(str),
+              words: bw,
+              gpu: gpu || null,
+              first: words.length - bw.length,
+              p: parent,
+            });
           };
           byPos[pos].forEach((blk) => {
             const kind = blk.kind || 'body';
@@ -183,7 +232,8 @@
               });
               return;
             }
-            addWords(el('p', 'eo-b eo-k-' + kind, g), blk.text, kind);
+            const gpu = typeR ? styleFor(kind, b) : null;
+            addWords(el('p', 'eo-b eo-k-' + kind + (gpu ? ' eo-gpu' : ''), g), blk.text, kind, gpu);
           });
           // the sources list is read by screen readers where it is (links); other words come from the live region
           if (!byPos[pos].some((b) => b.items)) g.setAttribute('aria-hidden', 'true');
@@ -232,9 +282,43 @@
       const inn = red ? clamp01((t - gr.start) / 0.3) : 1;
       return gr.out ? inn * (1 - smooth((t - gr.out[0]) / Math.max(1e-6, gr.out[1] - gr.out[0]))) : inn;
     };
+    // GPU letters of this frame: runs and their states, gathered by drawScene, drawn once by render
+    let frameRuns = [],
+      frameStates = [],
+      frameLines = [];
+    const gpuOn = () => !!typeR && !reduced();
+    const drawGpu = (gr, b, t, op, stag) => {
+      if (b.mgen !== lgen) {
+        // measure where the browser put each letter (once per layout: resize, language, fonts)
+        const m = TY.fromElements(b.words, layer.getBoundingClientRect());
+        b.runs = m.runs;
+        b.lines = m.lines;
+        b.mgen = lgen;
+      }
+      const st = TY.arrive(
+        b.runs,
+        Object.assign({ within: Math.max(0.8, gr.reveal - b.first * stag) }, b.gpu),
+        t - gr.start - b.first * stag
+      );
+      const base = frameLines.length,
+        sum = b.words.map(() => [0, 0]);
+      frameLines.push(...b.lines);
+      b.runs.forEach((r, k) => {
+        frameRuns.push(Object.assign({}, r, { line: base + r.line, alpha: op }));
+        frameStates.push(st[k]);
+        sum[r.word][0] += st[k].a;
+        sum[r.word][1]++;
+      });
+      // the invisible HTML words carry the letters' opacity, so the contrast check sees what is drawn
+      b.words.forEach((w, k) => {
+        const v = (sum[k][1] ? sum[k][0] / sum[k][1] : 1).toFixed(3);
+        if (w.style.opacity !== v) w.style.opacity = v;
+      });
+    };
     const drawScene = (i, t, s, labelFade, p) => {
       const sc = scenes[i],
-        red = reduced();
+        red = reduced(),
+        gpu = gpuOn();
       sc.box.style.display = '';
       sc.groups.forEach((gr) => {
         const op = groupOp(gr, t);
@@ -243,7 +327,17 @@
         const n = gr.words.length,
           // every word is in by the time the beat has arrived (a long sources list reveals faster)
           stag = red ? 0 : Math.min(0.09, Math.max(0, gr.reveal - 0.6) / Math.max(1, n - 1));
-        gr.words.forEach((w, k) => setOp(w, w.el, red ? 1 : clamp01((t - gr.start - (w.whole ? 0 : k * stag)) / 0.6)));
+        const gb = gpu ? gr.blocks.filter((b) => b.gpu) : [];
+        const skip = new Set();
+        gb.forEach((b) => {
+          b.words.forEach((w) => skip.add(w));
+          b.shownAlpha = op;
+          if (op > 0) drawGpu(gr, b, t, op, stag);
+        });
+        gr.words.forEach((w, k) => {
+          if (skip.has(w.el)) return;
+          setOp(w, w.el, red ? 1 : clamp01((t - gr.start - (w.whole ? 0 : k * stag)) / 0.6));
+        });
       });
       // data labels
       const spec = essay.scenes[i];
@@ -268,6 +362,16 @@
     let shown = new Set();
     const X = {
       render(s) {
+        frameRuns = [];
+        frameStates = [];
+        frameLines = [];
+        const gpu = gpuOn();
+        if (typeR && gpu !== gpuWas) {
+          layer.classList.toggle('eo-gpu-on', gpu);
+          // back to HTML words: their opacity is set by the word-by-word path again
+          if (!gpu) scenes.forEach((sc) => sc.groups.forEach((gr) => gr.words.forEach((w) => (w.last = ''))));
+        }
+        gpuWas = gpu;
         const now = new Set([s.scene]);
         if (s.trans && s.trans.from >= 0) now.add(s.trans.from);
         shown.forEach((i) => !now.has(i) && (scenes[i].box.style.display = 'none'));
@@ -283,13 +387,98 @@
           );
         }
         drawScene(s.scene, s.t, s, s.trans ? smooth((s.trans.p - 0.6) / 0.4) : 1, s.p);
+        if (typeR) {
+          if (frameRuns.length) typeR.draw(frameRuns, frameStates, { lines: frameLines });
+          else typeR.clear();
+        }
       },
       resize(w, h) {
         W = Math.max(1, w);
         H = Math.max(1, h);
+        if (typeR) {
+          typeR.resize(W, H, Math.min(2, G.devicePixelRatio || 1));
+          lgen++;
+        }
+      },
+      // is the GPU drawing letters now? (false: no WebGL2, ?type=0, reduced motion, or the essay asks for none)
+      gpuType: () => gpuOn(),
+      // every GPU-drawn word of the current frame has ink inside its HTML box, and little ink falls outside them
+      typeCheck() {
+        if (!gpuOn()) return [];
+        const px = typeR.pixels();
+        if (!px) return [];
+        const rootR = layer.getBoundingClientRect(),
+          sx = px.w / rootR.width,
+          sy = px.h / rootR.height;
+        const out = [],
+          mask = new Uint8Array(px.w * px.h);
+        const ink = (x, y) => px.data[((px.h - 1 - y) * px.w + x) * 4 + 3] > 64;
+        // ink pixels inside one word's box (and mark the box as a place where ink belongs)
+        const inked = (r) => {
+          let n = 0;
+          const x0 = Math.max(0, Math.floor((r.left - rootR.left) * sx)),
+            x1 = Math.min(px.w, Math.ceil((r.right - rootR.left) * sx)),
+            y0 = Math.max(0, Math.floor((r.top - rootR.top) * sy)),
+            y1 = Math.min(px.h, Math.ceil((r.bottom - rootR.top) * sy));
+          for (let y = y0; y < y1; y++)
+            for (let x = x0; x < x1; x++) {
+              mask[y * px.w + x] = 1;
+              if (ink(x, y)) n++;
+            }
+          return n;
+        };
+        shown.forEach((i) =>
+          scenes[i].groups.forEach((gr) =>
+            gr.blocks
+              .filter((b) => b.gpu && b.runs && (b.shownAlpha || 0) > 0.5)
+              .forEach((b, n) => {
+                const size = b.runs.length ? b.runs[0].size : 16,
+                  m = size * 0.3;
+                const counts = b.words.map((w) => {
+                  const r = w.getBoundingClientRect();
+                  return inked({
+                    left: r.left - m,
+                    right: r.right + m,
+                    top: r.top - m * 0.5,
+                    bottom: r.bottom + m * 0.5,
+                  });
+                });
+                const hit = counts.filter((c) => c > 0).length;
+                out.push({
+                  key: i + ':' + gr.beat + ':' + gr.pos + ':' + n,
+                  text: b.text,
+                  words: counts.length,
+                  inked: hit,
+                  pass: hit === counts.length,
+                });
+              })
+          )
+        );
+        // ink outside every word box: letters drawn away from where the HTML put them
+        let total = 0,
+          outside = 0;
+        for (let y = 0; y < px.h; y++)
+          for (let x = 0; x < px.w; x++)
+            if (ink(x, y)) {
+              total++;
+              if (!mask[y * px.w + x]) outside++;
+            }
+        const stray = total ? outside / total : 0;
+        out.forEach((o) => {
+          o.stray = +stray.toFixed(4);
+          o.pass = o.pass && stray < 0.02;
+        });
+        return out;
       },
       hideGlyphs(on) {
         layer.classList.toggle('eo-hide', !!on);
+      },
+      // free the GPU letters' WebGL context (the player rebuilds the words layer for a new language)
+      destroy() {
+        if (!typeR) return;
+        const ext = typeR.gl.getExtension('WEBGL_lose_context');
+        if (ext) ext.loseContext();
+        typeR = null;
       },
       // visible groups and labels with their screen rectangles (CSS pixels)
       boxes() {
