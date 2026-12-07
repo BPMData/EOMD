@@ -42,6 +42,18 @@ def bookkeeping_only(cmd):
     return all(not s or BOOKKEEPING.match(s) for s in segments)
 
 
+def elsewhere(root, cmd):
+    # A command that starts by cd-ing out of this repo (say, into a sister repo's checkout) reads no file here.
+    m = re.match(r'\s*cd\s+("[^"]+"|\'[^\']+\'|\S+)', cmd)
+    if not m:
+        return False
+    d = os.path.expanduser(m.group(1).strip('"\''))
+    if not os.path.isabs(d):
+        return False
+    r = os.path.relpath(os.path.abspath(d), os.path.abspath(root))
+    return r == '..' or r.startswith('..' + os.sep)
+
+
 def rel(root, p):
     if not p:
         return p
@@ -64,6 +76,8 @@ def main():
     if tool not in ('Read', 'Grep', 'Glob', 'Bash'):
         return
     if tool == 'Bash' and bookkeeping_only(str((ev.get('tool_input') or {}).get('command', ''))):
+        return
+    if tool == 'Bash' and elsewhere(root, str((ev.get('tool_input') or {}).get('command', ''))):
         return
     found = piece_in_design(root)
     if not found:
