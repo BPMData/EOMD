@@ -9,7 +9,9 @@ GPU letter-by-letter type. Minor bump: a new file and an essay option. Essays bu
   sheet the browser draws at the screen's pixel density, and can move, scale, rotate, skew, fade, blur (a 28-tap
   disc) and be clipped to its line. Arrival styles: `fade`, `rise` (up from behind its line) and its opposite `descend`, `drop` (falls from
   above with a small settle) and its opposite `lift`, `blur`, `type`, `scatter`, `track`, and three that turn letters in depth with perspective: `spin` (spins on its
-  upright axis, slows and locks flat; `turns`, default 2), `flip` (a quarter turn in from edge-on) and `swing`
+  upright axis, slows and locks flat; `turns`, default 2), `flip` (a desk flip calendar: each letter's page comes over the top from behind,
+  blank side unseen, and slaps down, one after another with a beat for each space; `from: 'side'` makes it a quarter
+  turn in from edge-on instead) and `swing`
   (hinged at its top edge, swings down and settles); `from: 'above' | 'below'`
   turns rise or drop round; `speed` scales a style's whole timing (0.5 = twice as slow); by
   letter, word or line, with a stagger; a pure function of time. Usable alone: `T.layout` places text itself

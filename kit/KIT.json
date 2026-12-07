@@ -2,7 +2,7 @@
   "version": "0.5.0",
   "license": "AGPL-3.0-only",
   "files": {
-    "CHANGELOG.md": "87ea288f037484f006d53547a7fb3cce170cf166be5cd279cf2b5949a63d6fd7",
+    "CHANGELOG.md": "e535b1cb649b7187cbba4d0a00bc16fca91acedcafeeac666ddd142904341ada",
     "README.md": "526b4c027c44c0976964eac4cb1eb5097cc34c85feb79a4bdfb2a4ea45306c86",
     "audio/bed.js": "b698640a549df2e5939db03ecefa82e6a2f3e963ab64bb234c6358c35ae0c395",
     "audio/dsp.js": "0d12522bbf01dce3ac69b2cc76e8a677ab396d422afbe642a58d566873d2992e",
@@ -15,7 +15,7 @@
     "gl/host.js": "9f44908e53d04407e35bc34ff085a3f24ebda82e09a95b60c5fc92c6321865b6",
     "gl/scenes.js": "f9e50cabbd19c419db9049ca638a648e96b297ac6f1657bef0fb735cfb4f41a6",
     "gl/transitions.js": "66f9534be61589d62e150492234b9c9235ec75947deec7be5475bbc894047e92",
-    "gl/type.js": "01287d192d9b8df226b06d9bd177238416dd186ffcdbcb6c116229a92cbfee3c",
+    "gl/type.js": "f0516230277c0709fb16bb52027078fe8c2ddc64ca906901443cd90f911ee4af",
     "tools/essay-qa.js": "5976c883ebbd4cb129bd0175456decb83b95f23283bb5cf9c15acf20f4aa8acf",
     "tools/render-bed.js": "2b75eef55fdd052cb33ec7ddbdfa72e48331f86d4e7c418fa73a030658e78699"
   }

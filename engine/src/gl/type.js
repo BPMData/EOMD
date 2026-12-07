@@ -18,12 +18,15 @@
                   drop (falls from above, a small settle) | lift (springs up from below: drop's opposite) |
                   blur (into focus) | type (one at a time) | scatter (from loose positions) |
                   track (letter-spacing closes up) | spin (spins on its upright axis, slows, locks flat) |
-                  flip (a quarter turn in from edge-on, a small settle) | swing (hinged at its top edge, swings
-                  down and settles like a sign)
+                  flip (a desk flip calendar: a page hinged at its top edge comes over the top from behind,
+                  blank side first, and slaps down showing its letter; a space is a beat of its own;
+                  from: 'side' instead turns it a quarter turn in from edge-on) |
+                  swing (hinged at its top edge, swings down and settles like a sign)
           by      letter | word | line      stagger: seconds between units     dur: seconds per unit
           within  seconds: every unit is in by then (the stagger shrinks to fit)
           speed   1 = as designed; 0.5 = everything twice as slow (dur, stagger and within together)
-          from    'above' | 'below': turns rise or drop round (rise from above = descend, drop from below = lift)
+          from    'above' | 'below': turns rise or drop round (rise from above = descend, drop from below = lift);
+                  flip: 'above' (default, the flip calendar) | 'side' (a quarter turn about the upright axis)
           turns   spin only: whole turns before it locks (default 2)
         The 3D styles turn letters in depth with perspective. A letter turning edge-on reads as a flicker, so a
         spinning letter stays faint until it is down to 1.5 turns a second (3 edge-ons a second, the flash limit);
@@ -313,7 +316,7 @@
     scatter: 1.1,
     track: 1.2,
     spin: 1.5,
-    flip: 0.8,
+    flip: 0.55,
     swing: 1.3,
   };
   T.STYLES = Object.keys(DUR);
@@ -322,14 +325,23 @@
     const style = DUR[spec.arrive] ? spec.arrive : 'fade';
     let by = spec.by || (style === 'track' ? 'line' : 'letter');
     if (by === 'letter' && runs.some((r) => r.joined)) by = 'word';
-    const unit = (r) => (by === 'line' ? r.line : by === 'word' ? r.word : r.index);
+    // flip and type letter by letter: each space between words takes a beat too (H E L L O, a pause, W O R L D)
+    const gaps = ((style === 'flip' && spec.from !== 'side') || style === 'type') && by === 'letter';
+    const unit = (r) => (by === 'line' ? r.line : by === 'word' ? r.word : r.index + (gaps ? r.word : 0));
     const n = runs.length ? Math.max(...runs.map(unit)) + 1 : 0;
-    const dur = spec.dur || DUR[style],
+    const dur = spec.dur || (style === 'flip' && spec.from === 'side' ? 0.8 : DUR[style]),
       speed = spec.speed > 0 ? spec.speed : 1;
     // which way the masked (rise, descend) and the sprung (drop, lift) styles move: 1 = up into place, -1 = down
     const up =
       style === 'descend' || style === 'drop' ? (spec.from === 'below' ? 1 : -1) : spec.from === 'above' ? -1 : 1;
-    let stag = spec.stagger != null ? spec.stagger : style === 'type' ? 0.045 : STAGGER[by];
+    let stag =
+      spec.stagger != null
+        ? spec.stagger
+        : style === 'type'
+          ? 0.045
+          : style === 'flip' && by === 'letter' && spec.from !== 'side'
+            ? 0.08
+            : STAGGER[by];
     if (spec.within != null && n > 1) stag = Math.min(stag, Math.max(0, spec.within - dur) / (n - 1));
     // line centres, for track
     const lc = {};
@@ -343,7 +355,7 @@
       const p = (t * speed - unit(r) * stag) / dur,
         e = out3(p),
         q = 1 - e,
-        S = { a: 0, dx: 0, dy: 0, s: 1, r: 0, k: 0, b: 0, clip: false, rx: 0, ry: 0, hinge: false };
+        S = { a: 0, dx: 0, dy: 0, s: 1, r: 0, k: 0, b: 0, clip: false, rx: 0, ry: 0, hinge: false, back: true };
       if (p <= 0) return S;
       switch (style) {
         case 'fade':
@@ -406,11 +418,28 @@
           break;
         }
         case 'flip': {
-          const c1 = 1.2,
-            x = clamp01(p) - 1,
-            eb = 1 + (c1 + 1) * x * x * x + c1 * x * x;
-          S.ry = -(Math.PI / 2) * (1 - eb);
-          S.a = clamp01(p * 3);
+          if (spec.from === 'side') {
+            // a quarter turn in from edge-on, about the upright axis, with a small settle
+            const c1 = 1.2,
+              x = clamp01(p) - 1,
+              eb = 1 + (c1 + 1) * x * x * x + c1 * x * x;
+            S.ry = -(Math.PI / 2) * (1 - eb);
+            S.a = clamp01(p * 3);
+            break;
+          }
+          // from above (the default): falls like a real page, slow over the top, faster and faster, a slap at 78%
+          // of its time, then a small bounce back towards the viewer (the stack is behind it); its blank back is
+          // never drawn
+          const hit = 0.78,
+            pc = clamp01(p);
+          if (pc < hit) S.rx = -Math.PI * (1 - (pc / hit) ** 2);
+          else {
+            const u = (pc - hit) / (1 - hit);
+            S.rx = -0.18 * Math.sin(Math.PI * u) * (1 - u);
+          }
+          S.hinge = true;
+          S.back = false;
+          S.a = 1;
           break;
         }
         case 'swing': {
@@ -464,20 +493,22 @@ layout(location=1) in vec4 iCell;layout(location=2) in vec4 iUV;layout(location=
 layout(location=4) in vec4 iSt;layout(location=5) in vec4 iInk;layout(location=6) in vec4 iClip;
 layout(location=7) in vec4 iR;
 uniform vec2 uView;uniform float uDpr;
-out vec2 vUV;flat out vec4 vRect,vSt,vInk,vClip;
+out vec2 vUV;flat out vec4 vRect,vSt,vInk,vClip;flat out float vHide;
 void main(){
  float bl=iSt.z;vec2 hs=iCell.zw*.5+bl;
  vec2 l=(c*2.-1.)*hs;
  vUV=mix(iUV.xy,iUV.zw,l/iCell.zw+.5);
  vec2 q=l;q.x-=q.y*iSt.x;q*=iXf.z;
  /* a turn in depth (iR.y about the upright axis, iR.x about the level one) round a pivot iR.z px below the
-    middle, seen from iR.w px away: w goes to the GPU so the letter's texture is drawn in true perspective */
- float w=1.;
+    middle, seen from |iR.w| px away: w goes to the GPU so the letter's texture is drawn in true perspective.
+    iR.w < 0: the letter's back is not drawn (facing away when cos(rx) cos(ry) < 0) */
+ float w=1.,P=abs(iR.w);
+ vHide=iR.w<0.&&cos(iR.x)*cos(iR.y)<0.?1.:0.;
  if(abs(iR.x)+abs(iR.y)>1e-5){
   vec3 p3=vec3(q.x,q.y-iR.z,0.);
   float cy=cos(iR.y),sy=sin(iR.y);p3=vec3(cy*p3.x+sy*p3.z,p3.y,-sy*p3.x+cy*p3.z);
   float cx=cos(iR.x),sx=sin(iR.x);p3=vec3(p3.x,cx*p3.y-sx*p3.z,sx*p3.y+cx*p3.z);
-  w=max(.1,(iR.w+p3.z)/iR.w);q=p3.xy/w;q.y+=iR.z;}
+  w=max(.1,(P+p3.z)/P);q=p3.xy/w;q.y+=iR.z;}
  float cs=cos(iXf.w),sn=sin(iXf.w);q=vec2(cs*q.x-sn*q.y,sn*q.x+cs*q.y);
  vec2 ctr=iCell.xy+iXf.xy;
  /* at rest, put the cell on whole device pixels so letters are as sharp as the browser's */
@@ -488,7 +519,7 @@ void main(){
  vRect=iUV;vSt=iSt;vInk=iInk;vClip=iClip;}`;
   const FS = `#version 300 es
 precision highp float;
-in vec2 vUV;flat in vec4 vRect,vSt,vInk,vClip;
+in vec2 vUV;flat in vec4 vRect,vSt,vInk,vClip;flat in float vHide;
 uniform sampler2D uTex;uniform vec2 uView;uniform float uDpr,uAtlas,uLinear,uAlpha;out vec4 o;
 vec3 toLin(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));}
 vec4 S(vec2 uv){if(uv.x<vRect.x||uv.y<vRect.y||uv.x>vRect.z||uv.y>vRect.w)return vec4(0);return texture(uTex,uv);}
@@ -496,7 +527,7 @@ void main(){
  vec4 s;float br=vSt.z*uDpr/uAtlas;
  if(vSt.z<.3)s=S(vUV);
  else{s=vec4(0);for(int i=0;i<28;i++){float r=sqrt((float(i)+.5)/28.),a=float(i)*2.39996;s+=S(vUV+vec2(cos(a),sin(a))*r*br);}s/=28.;}
- float al=vSt.y*uAlpha;
+ float al=vHide>.5?0.:vSt.y*uAlpha;
  vec2 P=vec2(gl_FragCoord.x/uDpr,uView.y-gl_FragCoord.y/uDpr); /* CSS px, y down */
  if(vSt.w>.5&&(P.x<vClip.x||P.x>vClip.z||P.y<vClip.y||P.y>vClip.w))al=0.;
  vec3 ink=uLinear>.5?toLin(vInk.rgb):vInk.rgb;
@@ -644,7 +675,8 @@ void main(){
             s.rx || 0,
             s.ry || 0,
             s.hinge ? -(g.t + ch / 2) : 0,
-            r.size * 4,
+            // the distance the turn is seen from; negative: don't draw the letter's back (a page's blank side)
+            r.size * 4 * (s.back === false ? -1 : 1),
           ],
           k
         );

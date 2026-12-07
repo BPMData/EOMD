@@ -104,7 +104,12 @@
           return;
         }
         const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-        const STYLES = T.STYLES; // fade rise descend drop lift blur type scatter track
+        // every style; flip twice: from above (the flip calendar, its default) and from the side
+        const STYLES = [];
+        T.STYLES.forEach((s) => {
+          STYLES.push({ name: s, spec: { arrive: s } });
+          if (s === 'flip') STYLES.push({ name: 'flip, from the side', spec: { arrive: 'flip', from: 'side' } });
+        });
         const WORDS = 'Every letter on its own';
         // a cycle: every style arrives at its own designed pace (scaled by the speed buttons), holds, then all fade
         // out together (one slow fade, never a flash)
@@ -118,7 +123,7 @@
         const labels = STYLES.map((s) => {
           const d = document.createElement('div');
           d.className = 'lab';
-          d.textContent = s;
+          d.textContent = s.name;
           document.body.appendChild(d);
           return d;
         });
@@ -142,7 +147,7 @@
             labels[i].style.top = y + 'px';
             return Object.assign(
               T.layout(WORDS, { size, weight: 600, x, y: y + cellH * 0.28, width: cellW * 0.84, align: 'left' }),
-              { style: s }
+              { spec: s.spec }
             );
           });
         };
@@ -157,7 +162,7 @@
           cells.forEach((c) => {
             const st = reduced.matches
               ? c.runs.map(() => ({ a: Math.min(1, t / 0.3), dx: 0, dy: 0, s: 1, r: 0, k: 0, b: 0, clip: false }))
-              : T.arrive(c.runs, { arrive: c.style, by, speed }, t - 0.2);
+              : T.arrive(c.runs, Object.assign({ by, speed }, c.spec), t - 0.2);
             const base = lines.length;
             lines.push(...c.lines);
             c.runs.forEach((r, k) => {
