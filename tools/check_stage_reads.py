@@ -54,9 +54,32 @@ def bash_tokens(cmd):
         return re.split(r"[\s'\"=(),;&<>`]+", cmd)
 
 
+# A heredoc fed to cat (cat > file <<'EOF' ... EOF) is text being written, such as a PR description: not a read.
+# The log keeps 1,000 characters of a command, so a long heredoc may have no closing line: then it runs to the end.
+CAT_HEREDOC = re.compile(r"(\bcat\b[^\n]*?<<-?\s*(['\"]?)(\w+)\2[^\n]*\n).*?(?:^\s*\3\s*$|\Z)", re.S | re.M)
+
+
+def outside(cmd):
+    """True if the command starts by cd-ing into another folder tree (say, a sister repo's checkout): it reads no file
+    here. A log may come from another machine, so a path counts as this repo if one of its folders has the repo's name."""
+    m = re.match(r"\s*cd\s+(\"[^\"]+\"|'[^']+'|\S+)", cmd)
+    if not m:
+        return False
+    d = m.group(1).strip('\'"')
+    if not d.startswith(('/', '~')):
+        return False
+    d, root = os.path.abspath(os.path.expanduser(d)), os.path.abspath(ROOT)
+    if d == root or d.startswith(root + os.sep):
+        return False
+    return os.path.basename(root).lower() not in [part.lower() for part in d.split(os.sep)]
+
+
 def bash_hits(cmd, own):
     """Restricted paths a Bash command touches. Only words that look like paths count: a search pattern such as
     "gen/\\|living/" (regex characters) is skipped, and an absolute path counts from its repo-relative part."""
+    if outside(cmd):
+        return []
+    cmd = CAT_HEREDOC.sub(lambda m: m.group(1) + m.group(3), cmd)
     hits = []
     for tok in bash_tokens(cmd):
         tok = tok.strip('\'"')
