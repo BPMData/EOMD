@@ -28,6 +28,7 @@
 
    const X = DHS.essayText.create(root, timeline, essay, { reduced, host, gpuType });
    X.render(state);  X.resize(w, h);  X.boxes();  X.hideGlyphs(on);
+   X.typeFlicker()  ->  [{ spec, perSecond, pass }]  each GPU arrival the essay uses: its worst flashes a second
    X.typeCheck()  ->  [{ key, text, words, inked, stray, pass }]  every GPU-drawn word has ink inside its HTML box
                      and almost none lands outside the boxes (letters drawn where the HTML put them)
    X.contrast()  ->  [{ key, text, kind, ratio, need, against, pass }]  WCAG contrast of each visible group against
@@ -401,6 +402,22 @@
           typeR.resize(W, H, Math.min(2, G.devicePixelRatio || 1));
           lgen++;
         }
+      },
+      // the worst flicker per second of each GPU arrival this essay uses (DHS.gl.type.flicker; 3 at most)
+      typeFlicker() {
+        if (!TY) return [];
+        const seen = new Map();
+        scenes.forEach((sc) =>
+          sc.groups.forEach((gr) =>
+            gr.blocks.forEach((b) => {
+              if (b.gpu) seen.set(JSON.stringify(b.gpu), b.gpu);
+            })
+          )
+        );
+        return [...seen.values()].map((spec) => {
+          const perSecond = TY.flicker(spec);
+          return { spec, perSecond, pass: perSecond <= 3 };
+        });
       },
       // is the GPU drawing letters now? (false: no WebGL2, ?type=0, reduced motion, or the essay asks for none)
       gpuType: () => gpuOn(),

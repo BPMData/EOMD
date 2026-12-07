@@ -2,21 +2,21 @@
   "version": "0.5.0",
   "license": "AGPL-3.0-only",
   "files": {
-    "CHANGELOG.md": "99177046f133f5a27bfd8458d38c1dcfb6d33e22c55ac0c0cbf3e97b01afb82f",
-    "README.md": "e8547727b45f6f9ea60eb181e9d7055147fe31723980a2f8836cfb82fdf34ec1",
+    "CHANGELOG.md": "87ea288f037484f006d53547a7fb3cce170cf166be5cd279cf2b5949a63d6fd7",
+    "README.md": "526b4c027c44c0976964eac4cb1eb5097cc34c85feb79a4bdfb2a4ea45306c86",
     "audio/bed.js": "b698640a549df2e5939db03ecefa82e6a2f3e963ab64bb234c6358c35ae0c395",
     "audio/dsp.js": "0d12522bbf01dce3ac69b2cc76e8a677ab396d422afbe642a58d566873d2992e",
     "essay/beats.js": "70414f4cfbe753ba0bd8691c8e03c22beaf9282a475089ce0faac2ecab7d119c",
-    "essay/player.js": "33ff804ec5ceea25a337099bd92f50bdfdf87fe84edb03c957e05ec59db7716e",
-    "essay/text.js": "6bc7f63396bce74efccc2bd68bcff4e85b295685e48b6f84dc6e6ffd401d6adb",
+    "essay/player.js": "b5ac582d140c76f76d3d6bd23a8095f37b3e8f9714cd8e4944b8464f0ec4364b",
+    "essay/text.js": "71aaee68233a775c867df870f4f831494286bf98cc61cc41d29657f7079f7d9d",
     "essay/track.js": "94b8c959f64b372c8e6566051aeec8bdb70cfce708498376929623a830fdbb5a",
     "fx/lens.js": "0eda5b4e85ea57131acdb7f90adb794744f29c29291e7cf5a03e8fbe0a41b674",
     "gl/gl.js": "2a939e8ac5e4b9fec4e19f97dc6cf5694dd2b4c9c5c6701926ae241a969a84f6",
     "gl/host.js": "9f44908e53d04407e35bc34ff085a3f24ebda82e09a95b60c5fc92c6321865b6",
     "gl/scenes.js": "f9e50cabbd19c419db9049ca638a648e96b297ac6f1657bef0fb735cfb4f41a6",
     "gl/transitions.js": "66f9534be61589d62e150492234b9c9235ec75947deec7be5475bbc894047e92",
-    "gl/type.js": "315d33901e8398db2a0655840a206dd2b70f13463b4f1e368bf912ccf7b0d4b5",
-    "tools/essay-qa.js": "67273507f9b63383768bbc0bc767b5844db8766435993125024d8804e22be65a",
+    "gl/type.js": "01287d192d9b8df226b06d9bd177238416dd186ffcdbcb6c116229a92cbfee3c",
+    "tools/essay-qa.js": "5976c883ebbd4cb129bd0175456decb83b95f23283bb5cf9c15acf20f4aa8acf",
     "tools/render-bed.js": "2b75eef55fdd052cb33ec7ddbdfa72e48331f86d4e7c418fa73a030658e78699"
   }
 }

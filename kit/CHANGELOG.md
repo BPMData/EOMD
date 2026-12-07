@@ -8,7 +8,9 @@ GPU letter-by-letter type. Minor bump: a new file and an essay option. Essays bu
 - **`gl/type.js` (`DHS.gl.type`):** each letter (or word) is its own small rectangle on the GPU, cut from a letter
   sheet the browser draws at the screen's pixel density, and can move, scale, rotate, skew, fade, blur (a 28-tap
   disc) and be clipped to its line. Arrival styles: `fade`, `rise` (up from behind its line) and its opposite `descend`, `drop` (falls from
-  above with a small settle) and its opposite `lift`, `blur`, `type`, `scatter`, `track`; `from: 'above' | 'below'`
+  above with a small settle) and its opposite `lift`, `blur`, `type`, `scatter`, `track`, and three that turn letters in depth with perspective: `spin` (spins on its
+  upright axis, slows and locks flat; `turns`, default 2), `flip` (a quarter turn in from edge-on) and `swing`
+  (hinged at its top edge, swings down and settles); `from: 'above' | 'below'`
   turns rise or drop round; `speed` scales a style's whole timing (0.5 = twice as slow); by
   letter, word or line, with a stagger; a pure function of time. Usable alone: `T.layout` places text itself
   (posters, title cards), `T.create(gl)` draws into a WebGL2 context you already use (a title inside a scene, in
@@ -19,6 +21,10 @@ GPU letter-by-letter type. Minor bump: a new file and an essay option. Essays bu
   `type: false`). The HTML words still do the layout, the patch, screen readers and the contrast and layout checks;
   their letters go invisible and the GPU draws each one where the browser put it, on a transparent canvas above.
   Without WebGL2, with `?type=0`, or under prefers-reduced-motion the words are plain HTML again.
+- **Flicker:** a letter turning edge-on reads as a flicker, so a spinning letter is a faint ghost (9%) until it is
+  down to 1.5 turns a second. `T.flicker(spec)` measures any arrival's worst flashes a second (every style, speed
+  and turn count measured 1.5 at most; a full-brightness spin fails it), and `E.typeFlicker()` and `essay-qa.js`
+  check each arrival an essay uses against the limit of 3.
 - **Checks:** `E.typeCheck()` (every GPU word has ink inside its HTML box; under 2% of the ink lands outside the
   boxes) and `E.gpuType()`; `essay-qa.js` reports both.
 - The demo essay uses it: chapter `rise`, headlines `blur` by word, the big number `drop`, the takeaway `track`.

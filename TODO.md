@@ -36,7 +36,9 @@ layout for phones held sideways).
    bed rendered offline (`DHS.bed.steps`). The GPU letters are on their own canvas (`preserveDrawingBuffer`), so a
    page screenshot includes them.
 3. Adaptive quality and warm-up (§5); linked/portal transitions and scene snapshots (§1); scrambled headlines (§3);
-   GPU type inside a 3D scene (the hook is there: `T.create(gl, { linear: true })`, no scene uses it yet).
+   GPU type inside a 3D scene (the hook is there: `T.create(gl, { linear: true })`, no scene uses it yet); a
+   perspective text scroll as its own scene, only if a piece asks for one (hard to read; Dec 7: Bryan went with spin, flip and swing and left out
+   a crawl for now).
 
 **Dropped from the essay player (ProofEr, Dec 1):** presenter notes (N), the second window (P) and the scene grid
 (O). Essays play by themselves; revisit only if a presented talk comes along.

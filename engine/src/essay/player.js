@@ -23,7 +23,7 @@
    silently", and the sound button (M) turns it on or off at any time; without it, just "Begin".
 
    Test hooks (stills, fresh-eyes review, MP4): E.seek(scene, beat, t), E.trans(scene, p), E.perf(scene), E.state(),
-   E.flashCheck(scene), E.contrast(), E.layoutCheck(), E.typeCheck(), E.gpuType(), E.setLang(lang). Also on window.EOMD_ESSAY. Add ?manual to the URL to start paused with no start
+   E.flashCheck(scene), E.contrast(), E.layoutCheck(), E.typeCheck(), E.typeFlicker(), E.gpuType(), E.setLang(lang). Also on window.EOMD_ESSAY. Add ?manual to the URL to start paused with no start
    screen (what the stills and MP4 tools use); ?type=0 shows every word as HTML (no letters on the GPU). */
 (function (G) {
   'use strict';
@@ -758,6 +758,7 @@
       contrast: () => (text.contrast ? text.contrast() : []),
       layoutCheck: () => (text.layoutCheck ? text.layoutCheck() : []),
       typeCheck: () => (text.typeCheck ? text.typeCheck() : []),
+      typeFlicker: () => (text.typeFlicker ? text.typeFlicker() : []),
       gpuType: () => !!(text.gpuType && text.gpuType()),
       hideGlyphs: (on) => text.hideGlyphs(on),
       next,

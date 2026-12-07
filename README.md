@@ -68,7 +68,7 @@ Start sound for the music. Move the mouse to see the controls.
 | `players/sanctioned-corporate-calm.html` | Sanctioned Corporate Calm: a 20-minute seamless study loop built from the Academies film's tunes, with a wall clock and a session timer |
 | `players/gen-player.html` | The generative library below as one self-contained file (USB-stick ready) |
 | `players/essay-demo.html` | The motion-essay engine in the kit (for ProofEr): shader scenes (bars from zero, a dot tally, proportional and nested areas) built from data rows, quiet transitions, words over the picture from per-language tracks (English, draft Spanish), a quiet drone, a sources chapter with links. Lays out for phones held upright too. Placeholder words and made-up numbers, labelled so. Built by `tools/build_essay_demo.py` |
-| `players/type-demo.html` | Letters drawn one by one on the GPU (the kit's `gl/type.js`): nine ways for text to arrive (fade, rise, descend, drop, lift, blur, type, scatter, track), by letter, word or line, on a loop, at normal, half or quarter speed. Placeholder words. Built by `tools/build_type_demo.py` |
+| `players/type-demo.html` | Letters drawn one by one on the GPU (the kit's `gl/type.js`): twelve ways for text to arrive (fade, rise, descend, drop, lift, blur, type, scatter, track, and three in 3D: spin, flip, swing), by letter, word or line, on a loop, at normal, half or quarter speed. Placeholder words. Built by `tools/build_type_demo.py` |
 
 - **Generative motion library:** double-click **`gen/player.html`**. Press **G** for the gallery of ready-made
   cartridges (Truchet tiles, 3D dot meshes, dot swarms that fly into words, flow fields, Julia sets, tunnels,
