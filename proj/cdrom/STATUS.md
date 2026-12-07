@@ -5,8 +5,9 @@ _Moved from the root `STATUS.md` on Oct 25, 2026 (context plan step 2); the root
 ## Status
 - **Dec 7, the airship fix below re-applied on current main** (it sat unmerged on `claude/airship-instant-start`): sources
   re-formatted with Prettier 3.3.3 like the rest of main; `players/` are the Nov 21 builds; `?airship` smoke-tested in headless Chromium
-  (0 errors, airship scene). Found: `tools/cdrom_ambient.py` already fails on main since the Prettier run (its edit "no card is ever due"
-  matches 0 times), so `players/cdrom-ambient.html` can't be rebuilt until that edit is updated.
+  (0 errors, airship scene). Fixed: `tools/cdrom_ambient.py` had failed on main since the Prettier run (its edit "no card is ever due"
+  matched 0 times); its edits are now spacing-tolerant patterns that match both the old and the reformatted player (checked),
+  and a fresh build + ambient run gives 0 errors and the AMBIENT_VER stamp on the boot card.
 - **Nov 21, airship link starts instantly (Bryan: "took twenty seconds, and sometimes skipped the intro melody"; built, tested in headless
   Chromium incl. 5x CPU throttle, `players/` refreshed; not yet heard on Bryan's machine):** two causes, both fixed in the sources.
   (1) *Slow:* `makeD3()` (8 boss + 3 planet Duds x 36 voxel frames) ran as one ~1.9 s block at boot (~10 s on a slow laptop) and the audio

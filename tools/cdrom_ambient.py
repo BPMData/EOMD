@@ -11,9 +11,10 @@ Duds, but no tip cards and so no Dud speech (the Duds only ever speak a card). N
 Still there: the music modes, the corner ding when a word hits a corner, the hyperspace whoosh, the timer and its
 "SAVE YOUR WORK!" end card. The Lab Maze HUD guide never pops up (he only appears to speak a card); the zeppelin
 captain and the Starfield pilot stay.
-Every edit must match exactly once or nothing is written. The source files are never touched.
+Every edit must match exactly once or nothing is written. The source files are never touched. The edits are patterns
+that allow any spacing, so they still match after Prettier reformats player-src.html.
 """
-import json, os
+import json, os, re
 
 # ---- settings
 FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the repo root (this script sits in tools/)
@@ -58,13 +59,14 @@ STAMP_JS = (STAMP_JS.replace('__TEXT__', json.dumps(STAMP_TEXT)).replace('__ANG_
             .replace('__Y__', str(STAMP_Y)).replace('__FS__', str(STAMP_SIZE)).replace('__INK2__', ','.join(map(str, STAMP_INK2)))
             .replace('__INK__', ','.join(map(str, STAMP_INK))))
 
-# (name, old, new, required): exact edits to the finished player
+# (name, pattern, new, required): edits to the finished player. Patterns are regexes; spaces between code tokens
+# are matched with \s*, so the edits work whether or not Prettier has reformatted the source.
 EDITS = [
-    ('no card is ever due', "const CM={state:'gap',next:8,", "const CM={state:'gap',next:Infinity,", True),
-    ('boot screen stamp', 'function bootFrame(c,e){',
+    ('no card is ever due', r"(const CM\s*=\s*\{\s*state:\s*'gap',\s*next:\s*)8\b", r"\g<1>Infinity", True),
+    ('boot screen stamp', r'function bootFrame\(c,\s*e\)\s*\{',
      'function bootFrame(c,e){bootFrame0(c,e);stampAmbient(c,e)}\n' + STAMP_JS + 'function bootFrame0(c,e){', True),
-    ('page title', '<title>CS Lab Screensaver</title>', '<title>%s</title>' % TITLE, False),
-    ('screen-reader label', 'aria-label="CS lab screensaver: failed virtual pets wander a 90s desktop while coding tips appear in English, Spanish and Portuguese"',
+    ('page title', r'<title>CS Lab Screensaver</title>', '<title>%s</title>' % TITLE, False),
+    ('screen-reader label', r'aria-label="CS lab screensaver: failed virtual pets wander a 90s desktop while coding tips appear in English, Spanish and Portuguese"',
      'aria-label="%s"' % LABEL, False),
 ]
 
@@ -87,9 +89,10 @@ def main():
     html = html[:a] + '[]' + html[end:]
     # 2. the exact edits
     for name, old, new, need in EDITS:
-        n = html.count(old)
+        n = len(re.findall(old, html))
         if n == 1:
-            html = html.replace(old, new, 1)
+            # only \g<1> in `new` is filled in; any other backslash (STAMP_JS has some) stays literal
+            html = re.sub(old, lambda m: new.replace(r'\g<1>', m.group(1)) if m.re.groups else new, html, count=1)
         elif need or n > 1:
             print('Stopped, nothing written: edit "%s" matched %d times (needs exactly 1).' % (name, n))
             return
