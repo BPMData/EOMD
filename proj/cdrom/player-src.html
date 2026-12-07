@@ -2640,7 +2640,7 @@
           return v.map((x) => x / l);
         },
         dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-      function dud3d(tr, S) {
+      function* dud3d(tr, S) {
         const rows = DUD.make(tr),
           P = Object.assign({}, DUD.INK, DUD.PAL[tr.pal]),
           V = [],
@@ -2711,11 +2711,16 @@
               c.stroke();
             }
           out.push(b);
+          yield;
         }
         return out;
-      }
+      } // a generator: yields after each rotation frame so the build can be spread over many animation frames
       let D3 = { boss: [], planet: [] };
-      function makeD3() {
+      // Nov 21 (Bryan: the airship link took ~20 s to start on a school machine): this used to be one 1.9 s block at boot (8 bosses +
+      // 3 planets x 36 voxel frames), but only the Lab Maze and Starfield draw them. Now it is a generator that the frame loop works
+      // through in ~3 ms slices (d3Pump; 8 ms while the boot card waits), and make('maze'|'stars') finishes it first (ensureD3).
+      // Same seed and same order as before, so the frames are identical.
+      function* d3Steps() {
         const r = rng(21),
           pals = Object.keys(DUD.PAL),
           seen = new Set(),
@@ -2728,13 +2733,34 @@
           seen.add(k);
           muts.push(m);
         }
-        D3.boss = muts
-          .slice(0, 8)
-          .map((m) =>
-            dud3d(m, 64).map((b) => new Uint32Array(b.getContext('2d').getImageData(0, 0, 64, 64).data.buffer.slice(0)))
+        const boss = [],
+          planet = [];
+        for (const m of muts.slice(0, 8))
+          boss.push(
+            (yield* dud3d(m, 64)).map(
+              (b) => new Uint32Array(b.getContext('2d').getImageData(0, 0, 64, 64).data.buffer.slice(0))
+            )
           );
-        D3.planet = muts.slice(8).map((m) => dud3d(m, 200));
+        for (const m of muts.slice(8)) planet.push(yield* dud3d(m, 200));
+        D3.boss = boss;
+        D3.planet = planet;
       }
+      let D3gen = d3Steps();
+      const d3Pump = (ms) => {
+          if (!D3gen) return;
+          const end = performance.now() + ms;
+          while (performance.now() < end) {
+            if (D3gen.next().done) {
+              D3gen = null;
+              return;
+            }
+          }
+        },
+        ensureD3 = () => {
+          while (D3gen) {
+            if (D3gen.next().done) D3gen = null;
+          }
+        };
 
       /* ================= Channel 2: Lab Maze (raycaster 320x180, upscaled) ================= */
       const RCW = 320,
@@ -4531,8 +4557,10 @@
         FIRST =
           LOCK ||
           (ORDER.includes(eraKey(Q.get('start'))) ? eraKey(Q.get('start')) : Q.has('airship') ? 'desk' : ORDER[0]);
-      const make = (k) =>
-        k === 'desk'
+      if (GO) MUS.prefetch(FIRST); // ?go / ?airship: start rendering the opening (the intro first) in the audio worker NOW, in parallel with the boot below, not after it
+      const make = (k) => {
+        if (k === 'maze' || k === 'stars') ensureD3();
+        return k === 'desk'
           ? new Desk()
           : k === 'maze'
             ? new Maze()
@@ -4541,6 +4569,7 @@
               : k === 'ascii'
                 ? new Dungeon()
                 : new GSim(k);
+      };
       let CUR,
         NXT = null,
         disT0 = 0,
@@ -4683,16 +4712,24 @@
           } catch (e) {
             return res(false);
           }
-          try {
-            p.resume().catch(() => {});
-          } catch (e) {}
-          setTimeout(() => {
-            const ok = p.state === 'running';
+          let done = false;
+          const fin = (ok) => {
+            if (done) return;
+            done = true;
             try {
               p.close();
             } catch (e) {}
             res(ok);
-          }, 250);
+          }; // answers as soon as resume() settles (a blocked context never settles: the 250 ms cap decides)
+          try {
+            p.resume().then(
+              () => fin(p.state === 'running'),
+              () => fin(false)
+            );
+          } catch (e) {
+            return fin(false);
+          }
+          setTimeout(() => fin(p.state === 'running'), 250);
         });
       }
       /* controls: hidden until mouse move or tap, fade after 3 s */
@@ -4762,8 +4799,9 @@
         RT += real - dt;
         if (BOOT.on && BOOT.out < 0) {
           drawBoot(now / 1000);
+          d3Pump(8);
           return;
-        }
+        } // the boot card is the idle time to build the 3D Duds
         if (paused) {
           if (now - lastDraw >= 250) {
             lastDraw = now;
@@ -4775,6 +4813,7 @@
         step(dt);
         draw();
         lastDraw = now;
+        d3Pump(3);
         if (!fpsEl.hidden) {
           cost += performance.now() - t0;
           fc++;
@@ -4829,8 +4868,8 @@
         .then(() => {
           makeContour();
           makeScan();
-          makeD3();
           makeMazeTex();
+          if (Q.has('manual')) ensureD3();
           CUR = { key: FIRST };
           CUR.sim = make(CUR.key);
           TTL.k = CUR.key;

@@ -10,7 +10,9 @@ const ROWS = [
 const ESSAY = {
   lang: 'en',
   lens: { bloom: 0.12, threshold: 0.85, streak: 0, fringe: 0.3, vignette: 0.28, grain: 0.015, tone: 'none' },
-  sound: { bed: { seed: 7 } }, // the default bed: -28 LUFS, body in 250 Hz-2 kHz so small speakers play it
+  sound: { bed: { seed: 7 } },
+  // letters on the GPU (gl/type.js) for these kinds of text; everything else stays HTML words
+  type: { chapter: 'rise', headline: { arrive: 'blur', by: 'word' }, number: 'drop', takeaway: { arrive: 'track', by: 'line' } }, // the default bed: -28 LUFS, body in 250 Hz-2 kHz so small speakers play it
   // a scene template: each data row becomes a short run of scenes (its words: track text "country#1", "country#2")
   templates: {
     country: {
