@@ -114,12 +114,25 @@ precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSe
       return layouts.get(k);
     };
 
+    let mediaItems = [],
+      texSet = null;
+    const setMedia = (loaded) => {
+      if (texSet && texSet.free) texSet.free();
+      texSet = null;
+      mediaItems = Array.isArray(loaded) ? loaded : (loaded && loaded.items) || [];
+      if (GL.stills && mediaItems.length) texSet = GL.stills.textures(gl, mediaItems);
+    };
+    if (opts.media) setMedia(opts.media);
+
     // draw scene i with beat progress p (array) at scene time T into target out
     const drawScene = (i, p, T, out) => {
       const spec = essay.scenes[i],
+        def = GL.scenes[spec.scene] || GL.scenes.plain,
         pr = sceneProg(spec.scene || 'plain'),
         L = layoutOf(i),
-        vars = GL.sceneVars(spec, p);
+        vars = GL.sceneVars(spec, p),
+        motion = reduced() ? 0.15 : 1,
+        seed = (DHS.beats ? DHS.beats.hash(spec.id || i) : i) % 1000;
       gl.bindFramebuffer(gl.FRAMEBUFFER, out.f);
       gl.viewport(0, 0, W, Hh);
       gl.useProgram(pr.p);
@@ -128,14 +141,30 @@ precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSe
       p.slice(0, 8).forEach((x, j) => (P8[j] = x));
       GL.set(gl, u, 'R', [W, Hh]);
       GL.set(gl, u, 'T', T);
-      GL.set(gl, u, 'uMotion', reduced() ? 0.15 : 1);
-      GL.set(gl, u, 'uSeed', (DHS.beats ? DHS.beats.hash(spec.id || i) : i) % 1000);
+      GL.set(gl, u, 'uMotion', motion);
+      GL.set(gl, u, 'uSeed', seed);
       GL.set(gl, u, 'uG', vars.g);
       GL.set(gl, u, 'uF', vars.f);
       GL.set(gl, u, 'uN', L.n || 0);
       if (u.uP != null) gl.uniform1fv(u.uP, P8);
       GL.set(gl, u, 'uD', L.d);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (def && typeof def.draw === 'function')
+        def.draw(gl, {
+          spec,
+          layout: L,
+          vars,
+          p,
+          T,
+          W,
+          Hh,
+          aspect: W / Hh,
+          motion,
+          seed,
+          media: mediaItems,
+          textures: texSet,
+          out,
+        });
     };
     const ones = (i) => essay.scenes[i].beats.map(() => 1);
     const zeros = (i) => essay.scenes[i].beats.map(() => 0);
@@ -218,6 +247,10 @@ precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSe
           cnt[c]++;
         }
       return Array.from(sum, (s, i) => s / Math.max(1, cnt[i]));
+    };
+    H.setMedia = (loaded) => {
+      setMedia(loaded);
+      layouts.clear();
     };
     // a new language: same scenes and data, new words (labels and notes); layouts are rebuilt
     H.setEssay = (e) => {

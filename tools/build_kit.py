@@ -29,6 +29,7 @@ PARTS = {
     'gl/type.js': 'engine/src/gl/type.js',
     'gl/army-presets.js': 'engine/src/gl/army-presets.js',
     'gl/army.js': 'engine/src/gl/army.js',
+    'gl/stills.js': 'engine/src/gl/stills.js',
     'tools/essay-qa.js': 'engine/tools/essay-qa.js',
     'tools/render-bed.js': 'engine/tools/render-bed.js',
 }

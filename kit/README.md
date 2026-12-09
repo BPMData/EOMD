@@ -26,6 +26,7 @@ match the files.
 | `gl/type.js` | `DHS.gl.type`: letters on the GPU, each its own rectangle from a sharp letter sheet; arrival styles (`fade`, `rise`, `descend`, `drop`, `lift`, `blur`, `type`, `scatter`, `track`, and in 3D `spin`, `flip`, `swing`) by letter, word or line, with `speed`; `T.flicker` checks the 3-flashes-a-second limit. Lays text out itself or takes the browser's positions from HTML; draws on its own transparent canvas or into your WebGL2 context. | `engine/src/gl/type.js` |
 | `gl/army-presets.js` | The letter army's recipe as data: formations (`march`, `wave`, `staircase`, `swoop`, `fan`) and shades (`pink`, `blue`, `gold`). Load before `gl/army.js`. | `engine/src/gl/army-presets.js` |
 | `gl/army.js` | `DHS.gl.army`: a crowd of letters in the style of the 1970 Phantom Tollbooth cartoon. Each letter trails a column of flat, darker copies along a path, outlined, the front one lightest with an inner line; they march and arrive along their trails. A pure function of time, one draw call. Takes `gl/type.js` runs, so load it after `gl/type.js`. | `engine/src/gl/army.js` |
+| `gl/stills.js` | `DHS.gl.stills`: URL-loaded JPGs (relative or GitHub Pages CORS, never base64-inlined), mipmapped WebGL2 textures, and a 3D flying-camera card renderer (`gallery`, `corridor`, `orbit`) writing linear light into `gl/host.js` before the lens. | `engine/src/gl/stills.js` |
 | `tools/essay-qa.js` | Node + Playwright (not for the page): stills of every beat and transition; flash, contrast, layout (overlaps, cut off), sound and speed report. | `engine/tools/essay-qa.js` |
 | `tools/render-bed.js` | Node (not for the page): the drone bed to a WAV, to check its loudness with ffmpeg. | `engine/tools/render-bed.js` |
 
@@ -37,7 +38,7 @@ code that uses `DHS.dsp`; `fx/lens.js` stands alone.
 ### A motion essay
 
 Inline in this order: `essay/beats.js`, `essay/track.js`, `audio/dsp.js`, `audio/bed.js` (for sound),
-`fx/lens.js`, `gl/gl.js`, `gl/transitions.js`, `gl/scenes.js`, `gl/host.js`, `gl/type.js` (for letters on the
+`fx/lens.js`, `gl/gl.js`, `gl/transitions.js`, `gl/stills.js` (for hosted stills), `gl/scenes.js`, `gl/host.js`, `gl/type.js` (for letters on the
 GPU), `essay/text.js`, `essay/player.js`. Put each language's words in the page as a track, then start:
 
 ```html
@@ -110,6 +111,49 @@ const ESSAY = {
   `ffmpeg -nostats -i bed.wav -filter_complex ebur128=peak=true:framelog=quiet -f null -`.
 - EOMD's demo essay (`engine/essay-demo/`, built by `tools/build_essay_demo.py` into `players/essay-demo.html`) shows
   every part with placeholder words and made-up numbers, in English and a draft Spanish track.
+
+### Hosted stills in 3D (`gl/stills.js`)
+
+For Q-Day-style pieces with public-domain JPGs, **never base64-inline raster images into HTML** (it bloats single-file
+builds into tens of megabytes). Host optimized JPGs alongside the player (`../media/<piece>/`) or on a CORS-enabled
+static host like GitHub Pages (`https://<user>.github.io/...`, loaded with `crossOrigin = 'anonymous'`), and credit
+every image in the essay's `sources` chapter:
+
+```js
+const ESSAY = {
+  lang: 'en',
+  mediaBase: '../media/<piece>/',            // relative path on Pages, or full https://... URL (?mediaBase= overrides)
+  media: [
+    { id: 'plate1', src: '01.jpg', aspect: 16 / 9 },
+    { id: 'plate2', src: '02.jpg', aspect: 4 / 5 },
+  ],
+  scenes: [
+    {
+      id: 'gallery',
+      chapter: 'gallery',
+      scene: 'stills',                       // requires gl/stills.js loaded before gl/scenes.js
+      data: {
+        mode: 'gallery',                     // 'gallery' | 'corridor' | 'orbit'
+        items: ['plate1', 'plate2'],
+        note: 'Credit / archive note',
+      },
+      beats: [
+        { dur: 1.6, focus: 0 },              // camera flies smoothly to item 0
+        { dur: 2.0, focus: 1 },              // camera flies smoothly to item 1
+      ],
+    },
+  ],
+};
+```
+
+- `DHS.essay.start()` preloads `essay.media` before mounting and exposes `window.EOMD_ESSAY.ready`. Missing or offline
+  JPGs never fail playback—they render quiet matte placeholder cards instead.
+- Textures upload with `LINEAR_MIPMAP_LINEAR` mipmaps + anisotropic filtering and convert from sRGB to linear light
+  before entering `DHS.lens`.
+- `tools/essay-qa.js` and `tools/html_to_mp4.py` serve local players over an ephemeral `127.0.0.1` HTTP server instead
+  of `file://` so relative JPGs upload into WebGL2 cleanly during QA and MP4 capture.
+- Demo: `engine/stills-demo/`, built by `tools/build_stills_demo.py` into `players/stills-demo.html`; pure math/framing
+  check: `node engine/tools/stills-check.js`.
 
 ### GPU type on its own
 

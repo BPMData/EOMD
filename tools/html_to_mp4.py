@@ -10,7 +10,9 @@
 #            clip's length in real time and is not locked to the picture (fine for posters; CD-ROM channel switches
 #            follow their own clock in ?manual, not the music's bar lines).
 # A page with neither hook is refused (it would need a screen recorder).
-import os, sys, time, queue, base64, shutil, threading, subprocess
+import os, sys, time, queue, base64, shutil, threading, subprocess, functools
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from urllib.parse import quote
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
@@ -121,8 +123,36 @@ def find_ffmpeg(hint=''):
     return ''
 
 
-def file_url(path, query):
-    return Path(path).resolve().as_uri() + ('?' + query if query else '')
+def serve_root_for(html_path):
+    p = Path(html_path).resolve()
+    for d in [p.parent, *p.parents]:
+        if (d / '.git').exists(): return d
+    return p.parent
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args): pass
+
+
+class LocalServer:
+    def __init__(self, html_path):
+        self.root = serve_root_for(html_path)
+        self.rel = '/'.join(quote(part) for part in Path(html_path).resolve().relative_to(self.root).parts)
+        handler = functools.partial(QuietHandler, directory=str(self.root))
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        self.port = self.srv.server_address[1]
+        self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *args):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def url(self, query=''):
+        return f'http://127.0.0.1:{self.port}/{self.rel}' + ('?' + query if query else '')
 
 
 def detect(page):
@@ -150,7 +180,8 @@ class Job:
         from playwright.sync_api import sync_playwright
         os.makedirs(self.tmp, exist_ok=True)
         try:
-            with sync_playwright() as p:
+            with LocalServer(self.html) as srv, sync_playwright() as p:
+                self._srv = srv
                 browser = p.chromium.launch(headless=True, args=['--autoplay-policy=no-user-gesture-required'])
                 try: self._run(browser)
                 finally: browser.close()
@@ -159,7 +190,7 @@ class Job:
 
     def _page(self, browser, query):
         page = browser.new_page(viewport={'width': self.w, 'height': self.h}, device_scale_factor=1)
-        page.goto(file_url(self.html, query)); return page
+        page.goto(self._srv.url(query)); return page
 
     def _run(self, browser):
         q = '&'.join(x for x in ('manual', 'mute=1', self.query) if x)
@@ -184,7 +215,7 @@ class Job:
             page = self._page(browser, q)
             detect(page)
             page.add_style_tag(content=HIDE_UI_CSS)
-            page.evaluate('async () => { try { await document.fonts.ready; } catch (e) {} if (window.dustReady) await window.dustReady; }')
+            page.evaluate('async () => { try { await document.fonts.ready; } catch (e) {} if (window.dustReady) await window.dustReady; if (window.EOMD_ESSAY && window.EOMD_ESSAY.ready) await window.EOMD_ESSAY.ready; }')
             time.sleep(0.5)
             page.evaluate('() => { if (window.renderAt) window.renderAt(0); }')
             hz = self.fps * max(1, -(-60 // self.fps))   # step the sim at >= 60 Hz, a whole number of steps per frame
@@ -199,7 +230,7 @@ class Job:
         self.log(f'Recording the music in real time ({dur:.0f} s)...')
         page = browser.new_page(viewport={'width': self.w, 'height': self.h})
         page.add_init_script(AUDIO_TAP_JS)
-        page.goto(file_url(self.html, self.query))
+        page.goto(self._srv.url(self.query))
         time.sleep(AUDIO_LEAD_S)
         pressed = page.evaluate(PRESS_SOUND_JS, [SOUND_BUTTONS, VOLUME_MAX])
         page.evaluate('window.__recStart()')

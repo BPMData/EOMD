@@ -115,7 +115,7 @@ What is possible here:
 - Anything drawn procedurally in real time on an HTML canvas: vector shapes, type, particles, fields, projected 3D,
   procedural texture.
 - Music and sound effects synthesized in code, to a loudness target.
-- No photos, footage, stock, remote assets or narration; fonts embedded from open-licensed files.
+- No stock wallpaper or narration; fonts embedded from open-licensed files. Offline kiosk/hallway players inline everything; web-hosted motion essays may load credited public-domain JPGs over HTTPS/relative URLs (`gl/stills.js`, never base64-bloat).
 - One self-contained offline HTML file; an ordinary laptop or office PC is the slowest target.
 - Export to MP4 exists.
 

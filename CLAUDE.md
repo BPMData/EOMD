@@ -11,8 +11,10 @@ trivial fixes, or pure Q&A.
 - **Never invent facts:** names, dates, programs, places, numbers. If it isn't in a brief, copy file or config, ask.
 - **Copy is word for word:** text from the client's copy files appears exactly as written. Don't reword, shorten or
   "fix" it. Translations Claude drafted are marked **DRAFT** in the brief or the piece's `STATUS.md`.
-- **A player is a single offline HTML file:** fonts, data, audio code and images inlined; nothing loads from the
-  internet.
+- **Offline players vs. hosted stills:** kiosk/hallway players are single self-contained HTML files (fonts, data, and
+  audio code inlined; nothing loaded from the internet). Web-hosted motion essays (`gl/stills.js`) may load credited
+  public-domain JPGs via relative or HTTPS URLs (`essay.media` + `essay.mediaBase`, never base64-inlined into HTML)
+  with quiet matte fallbacks if offline.
 - **Motion is time-based:** frame rate never changes speed; `render` is a pure function of time where possible.
   Nothing flashes more than 3×/s. If it loops, the seam is mid-shot, never on a cut.
 - **Player defaults:** fullscreen; controls hidden until mouse-move or tap, fading after 3 s; safe-area padding;

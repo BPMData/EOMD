@@ -82,6 +82,8 @@ jobs:
           node-version: '22'
       - name: Letter army check (node engine/tools/army-check.js)
         run: node engine/tools/army-check.js
+      - name: Hosted stills check (node engine/tools/stills-check.js)
+        run: node engine/tools/stills-check.js
 
   stage-reads:
     name: stage-read audit (warnings only)

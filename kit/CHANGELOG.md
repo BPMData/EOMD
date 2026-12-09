@@ -1,5 +1,31 @@
 # Kit changelog
 
+## 0.8.0 (2026-12-09)
+
+Hosted public-domain JPGs and 3D flying-camera scenes (`gl/stills.js`), loaded by URL (never base64-inlined) so
+the player HTML stays small while still working across GitHub Pages, local QA, and MP4 export. Minor bump: one new
+file and additive options; essays built on 0.7.0 play unchanged.
+
+- **`gl/stills.js` (`DHS.gl.stills`):**
+  - `S.load(items, { base })` loads and decodes images via URL with `crossOrigin = 'anonymous'` (compatible with GitHub
+    Pages CORS) and never rejects: missing/offline images resolve to `{ ok: false }` so scenes render quiet matte
+    fallback cards instead of failing.
+  - `S.textures(gl, loaded)` uploads decoded images with `LINEAR_MIPMAP_LINEAR` mipmaps and anisotropic filtering (up to
+    4× when available) so tilted 3D cards do not shimmer during camera fly-bys.
+  - `S.arrange(spec, t, p, aspect, motion, media)` lays out cards in `gallery`, `corridor`, or `orbit` 3D space and
+    flies the camera smoothly between beat `focus` targets, adapting camera distance to landscape (`16:9`), portrait
+    (`9:16`), and ultrawide (`21:9`) viewports and dampening drift under `prefers-reduced-motion`.
+  - `S.create(gl, { linear })` draws back-to-front sorted 3D quads with screen-space `fwidth` antialiased edges and
+    sRGB-to-linear conversion (`toLin`) directly into `host.js`'s half-float buffer before `DHS.lens`.
+- **`gl/host.js` & `gl/scenes.js`:** `host.js` adds `H.setMedia(loaded)` and an optional `def.draw(gl, ctx)` scene hook
+  after the backdrop shader; `scenes.js` adds the `stills` scene cartridge.
+- **`essay/player.js`:** adds `essay.media`, `essay.mediaBase` (overridable with `?mediaBase=`), preloading in `start()`,
+  and `E.ready` on `window.EOMD_ESSAY`.
+- **`tools/essay-qa.js`:** serves local files over an ephemeral `127.0.0.1` HTTP server instead of `file://` (avoiding
+  local WebGL2 CORS tainting on relative media) and awaits `window.EOMD_ESSAY.ready` before capturing stills.
+- **Demo & checks:** `players/stills-demo.html` (`tools/build_stills_demo.py`, ~215 KB with external JPGs in
+  `media/stills-demo/`) and `engine/tools/stills-check.js`.
+
 ## 0.7.0 (2026-12-09)
 
 The letter army charges: the last letter of each line now arrives first, like the front of a charging army
