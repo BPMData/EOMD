@@ -132,7 +132,7 @@ clear: false })` draws into your buffer in linear light, so the lens finishes it
 const A = DHS.gl.army;                                          // after gl/type.js and gl/army-presets.js
 const R = A.create(canvas);                                     // its own transparent canvas, or A.create(gl, { linear: true })
 const { runs } = DHS.gl.type.layout('words', { size: 160, weight: 800, x: 600, y: 200 });
-const spec = { formation: 'wave', shade: 'pink' };              // override any field: { echoes: 18, colors: { line: '#000' } }
+const spec = { formation: 'wave', shade: 'pink' };           // order: 'first' to bring the first letter in first              // override any field: { echoes: 18, colors: { line: '#000' } }
 function frame(t) {
   R.draw(A.march(runs, spec, t), { W: innerWidth, H: innerHeight, dpr: devicePixelRatio });
 }

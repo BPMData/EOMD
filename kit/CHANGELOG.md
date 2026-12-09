@@ -1,5 +1,19 @@
 # Kit changelog
 
+## 0.7.0 (2026-12-09)
+
+The letter army charges: the last letter of each line now arrives first, like the front of a charging army
+(Bryan's call after trying 0.6.0), and the order is a parameter. Minor bump: a new option and a new default.
+
+- **`order` in `gl/army.js`:** `A.march(runs, { ..., order: 'last' | 'first' }, t)`. `'last'` (the default) brings
+  the last letter of each line in first; `'first'` brings the first letter in first, as 0.6.0 did. Counted within
+  each line, by the runs' `line`. The formations carry it as `enter.order` (all `'last'`); a spec's `order`
+  overrides it. Pass `order: 'first'` to keep 0.6.0's arrivals.
+- **Fix:** a spec's `enter: true` no longer replaces the formation's arrival (it only turns it on; `false` turns it
+  off; an object still replaces it).
+- **Checks:** `engine/tools/army-check.js` also checks the arrival order, both ways and per line.
+- Sampler: Last letter first / First letter first buttons, and the link option `?order=first`.
+
 ## 0.6.0 (2026-12-09)
 
 The letter army: a crowd scene of letters and numbers, drawn the way the 1970 cartoon of The Phantom Tollbooth drew

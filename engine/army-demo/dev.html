@@ -2,7 +2,7 @@
 <!-- Dev page for the letter army sampler (engine/src/gl/army.js): a pink army of letters and a blue army of
      numbers march in, in each formation from engine/src/gl/army-presets.js, then hold and march on the spot. Open it
      directly; tools/build_army_demo.py inlines the kit copies and the font into players/army-demo.html. Placeholder
-     words only. Link options: ?f=wave (formation), ?t=6 (freeze at 6 s, for stills), ?echoes=12. -->
+     words only. Link options: ?f=wave (formation), ?t=6 (freeze at 6 s, for stills), ?echoes=12, ?order=first (first letter arrives first). -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -103,6 +103,9 @@
       <button data-echoes="0.5" aria-pressed="false">Fewer echoes</button>
       <button data-echoes="1" aria-pressed="true">As designed</button>
       <button data-echoes="1.5" aria-pressed="false">More echoes</button>
+      <span class="sep"></span>
+      <button data-order="last" aria-pressed="true">Last letter first</button>
+      <button data-order="first" aria-pressed="false">First letter first</button>
       <button data-restart>Start again</button>
       <span class="stats" aria-live="off"></span>
     </div>
@@ -133,6 +136,7 @@
         ];
         let formation = A.FORMATIONS[q.get('f')] ? q.get('f') : 'march',
           lettersShade = 'pink',
+          order = q.get('order') === 'first' ? 'first' : 'last',
           echoMul = 1,
           t0 = performance.now(),
           rows = [],
@@ -206,7 +210,7 @@
             const f = A.FORMATIONS[formation];
             const echoes = Math.max(2, Math.round(+(q.get('echoes') || f.echoes) * echoMul));
             troops = troops.concat(
-              A.march(L.runs, { formation, shade: i ? ROWS[i].shade : lettersShade, echoes, still }, t)
+              A.march(L.runs, { formation, shade: i ? ROWS[i].shade : lettersShade, echoes, still, order }, t)
             );
           });
           // both armies together, back to front
@@ -240,6 +244,10 @@
         group('data-f', (v) => (formation = v));
         group('data-shade', (v) => (lettersShade = v));
         group('data-echoes', (v) => (echoMul = +v));
+        group('data-order', (v) => (order = v));
+        document
+          .querySelectorAll('[data-order]')
+          .forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.order === order)));
         document
           .querySelectorAll('[data-f]')
           .forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.f === formation)));

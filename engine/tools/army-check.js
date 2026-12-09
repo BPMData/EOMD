@@ -6,6 +6,7 @@
 //   colours    no copy changes colour over time (nothing can flash; only places move)
 //   jumps      no copy moves more than 0.6 em between two frames at 60 a second (no pops or teleports)
 //   settles    after the arrival every lead letter is within a step's height of its place
+//   order      the last letter of a line arrives first by default; order 'first' brings the first letter first
 //   shades     every colour is a valid hex, the lead is lighter than the back of the ramp
 'use strict';
 const path = require('path');
@@ -79,6 +80,31 @@ Object.keys(A.FORMATIONS).forEach((name) => {
   if (colourChanged) bad(`${name}: a copy changes colour over time`);
   console.log(`formation ${name}: ${f.echoes} echoes, worst move ${worstJump.toFixed(3)} em a frame`);
 });
+
+// arrival order: by default the last letter of a line arrives first (the front of a charge); order 'first' reverses
+// it; the order is counted within each line. Measured as how far each lead letter still has to go, mid-arrival.
+const still = (rs, spec) => {
+  const { f } = A.recipe(spec);
+  return A.march(rs, Object.assign({ still: true }, spec), f.enter.dur * 0.25)
+    .filter((x) => x.k === 0)
+    .sort((a, b) => a.j - b.j)
+    .map((l) => Math.hypot(l.dx, l.dy));
+};
+// early (a quarter of the way), before any easing overshoot carries a letter past its place
+const falling = (d) => d.every((v, i) => !i || v < d[i - 1] - 0.5);
+Object.keys(A.FORMATIONS).forEach((name) => {
+  if (!A.FORMATIONS[name].enter) return;
+  if (!falling(still(runs, { formation: name }))) bad(`${name}: the last letter does not arrive first`);
+  if (!falling(still(runs, { formation: name, order: 'first' }).reverse()))
+    bad(`${name}: order 'first' does not bring the first letter first`);
+});
+{
+  const twoLines = runs.map((r, i) => Object.assign({}, r, { line: i < 3 ? 0 : 1 }));
+  const d = still(twoLines, { formation: 'march' });
+  if (!falling(d.slice(0, 3)) || !falling(d.slice(3)) || Math.abs(d[2] - d[4]) > 0.5)
+    bad('arrival order is not counted within each line');
+}
+console.log('arrival order: ok (last letter first by default, first letter first on order: "first", per line)');
 
 if (problems.length) {
   console.log('\nProblems:\n  ' + problems.join('\n  '));

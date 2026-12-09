@@ -23,7 +23,8 @@
      lean      how far a letter tips as it steps (degrees)
      jitter    a fixed hand-drawn wobble of each echo (em); the same every frame
      enter     the arrival: from (em back along its own trail the letter starts), dur (seconds), stagger (seconds
-               between letters), ease (out3 | outBack)
+               between letters), ease (out3 | outBack), order (last: the last letter of each line arrives
+               first, the front of a charge; first: the first letter first; a spec's order overrides it)
 
    SHADES: the colours (sRGB hex)
      lead      the front letter's fill (the lightest)
@@ -49,7 +50,7 @@
       bob: { amp: 0.06, rate: 1.1, phase: 0.18, lag: 0.035 },
       lean: 3,
       jitter: 0.004,
-      enter: { from: 9, dur: 2.2, stagger: 0.12, ease: 'out3' },
+      enter: { from: 9, dur: 2.2, stagger: 0.12, ease: 'out3', order: 'last' },
     },
     // the trail swings like a ribbon, the ripple travelling back along it
     wave: {
@@ -62,7 +63,7 @@
       bob: { amp: 0.035, rate: 0.8, phase: 0.22, lag: 0.05 },
       lean: 2,
       jitter: 0.004,
-      enter: { from: 10, dur: 2.6, stagger: 0.1, ease: 'out3' },
+      enter: { from: 10, dur: 2.6, stagger: 0.1, ease: 'out3', order: 'last' },
     },
     // echoes climb back and up in stairs
     staircase: {
@@ -74,7 +75,7 @@
       bob: { amp: 0.04, rate: 0.9, phase: 0.25, lag: 0.03 },
       lean: 0,
       jitter: 0.003,
-      enter: { from: 8, dur: 2.2, stagger: 0.14, ease: 'out3' },
+      enter: { from: 8, dur: 2.2, stagger: 0.14, ease: 'out3', order: 'last' },
     },
     // the army comes out of the distance: the trail curls up and away and shrinks as it goes
     swoop: {
@@ -86,7 +87,7 @@
       bob: { amp: 0.03, rate: 0.7, phase: 0.2, lag: 0.04 },
       lean: 2,
       jitter: 0.004,
-      enter: { from: 16, dur: 3.2, stagger: 0.16, ease: 'out3' },
+      enter: { from: 16, dur: 3.2, stagger: 0.16, ease: 'out3', order: 'last' },
     },
     // a fanned deck: echoes close together, leaning further over the further back they are
     fan: {
@@ -98,7 +99,7 @@
       bob: { amp: 0.025, rate: 0.7, phase: 0.3, lag: 0.05 },
       lean: 0,
       jitter: 0.003,
-      enter: { from: 7, dur: 2, stagger: 0.12, ease: 'outBack' },
+      enter: { from: 7, dur: 2, stagger: 0.12, ease: 'outBack', order: 'last' },
     },
   };
 
