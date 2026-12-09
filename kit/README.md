@@ -24,6 +24,8 @@ match the files.
 | `gl/transitions.js` | Transitions: `cut`, `crossfade`, `dip`, `wipe`, `dissolve`, `push`. | `engine/src/gl/transitions.js` |
 | `gl/host.js` | `DHS.gl.host`: draws scenes into buffers, runs the transition, then the lens on the GPU texture. | `engine/src/gl/host.js` |
 | `gl/type.js` | `DHS.gl.type`: letters on the GPU, each its own rectangle from a sharp letter sheet; arrival styles (`fade`, `rise`, `descend`, `drop`, `lift`, `blur`, `type`, `scatter`, `track`, and in 3D `spin`, `flip`, `swing`) by letter, word or line, with `speed`; `T.flicker` checks the 3-flashes-a-second limit. Lays text out itself or takes the browser's positions from HTML; draws on its own transparent canvas or into your WebGL2 context. | `engine/src/gl/type.js` |
+| `gl/army-presets.js` | The letter army's recipe as data: formations (`march`, `wave`, `staircase`, `swoop`, `fan`) and shades (`pink`, `blue`, `gold`). Load before `gl/army.js`. | `engine/src/gl/army-presets.js` |
+| `gl/army.js` | `DHS.gl.army`: a crowd of letters in the style of the 1970 Phantom Tollbooth cartoon. Each letter trails a column of flat, darker copies along a path, outlined, the front one lightest with an inner line; they march and arrive along their trails. A pure function of time, one draw call. Takes `gl/type.js` runs, so load it after `gl/type.js`. | `engine/src/gl/army.js` |
 | `tools/essay-qa.js` | Node + Playwright (not for the page): stills of every beat and transition; flash, contrast, layout (overlaps, cut off), sound and speed report. | `engine/tools/essay-qa.js` |
 | `tools/render-bed.js` | Node (not for the page): the drone bed to a WAV, to check its loudness with ffmpeg. | `engine/tools/render-bed.js` |
 
@@ -123,6 +125,23 @@ function frame(t) {
 Inside a scene: `T.create(gl, { linear: true })` with your context, then `R.draw(..., { fb: target.f, W, H, dpr,
 clear: false })` draws into your buffer in linear light, so the lens finishes it. The sampler
 (`engine/type-demo/`, built by `tools/build_type_demo.py` into `players/type-demo.html`) loops every style.
+
+### The letter army
+
+```js
+const A = DHS.gl.army;                                          // after gl/type.js and gl/army-presets.js
+const R = A.create(canvas);                                     // its own transparent canvas, or A.create(gl, { linear: true })
+const { runs } = DHS.gl.type.layout('words', { size: 160, weight: 800, x: 600, y: 200 });
+const spec = { formation: 'wave', shade: 'pink' };              // override any field: { echoes: 18, colors: { line: '#000' } }
+function frame(t) {
+  R.draw(A.march(runs, spec, t), { W: innerWidth, H: innerHeight, dpr: devicePixelRatio });
+}
+```
+
+`A.march` returns the copies already sorted back to front; to draw two armies in one call, join their arrays and sort
+with `A.backToFront`. Use a font without overlapping contours (most variable fonts have them; their outline then shows
+lines inside the letters). The sampler (`engine/army-demo/`, built by `tools/build_army_demo.py` into
+`players/army-demo.html`) shows every formation.
 
 ### The lens and the DSP
 

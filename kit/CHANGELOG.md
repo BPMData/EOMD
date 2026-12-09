@@ -1,5 +1,31 @@
 # Kit changelog
 
+## 0.6.0 (2026-12-09)
+
+The letter army: a crowd scene of letters and numbers, drawn the way the 1970 cartoon of The Phantom Tollbooth drew
+its armies. Minor bump: two new files. Nothing else changed; essays built on 0.5.0 play unchanged.
+
+- **`gl/army.js` (`DHS.gl.army`):** each letter trails a column of flat copies (echoes) back along a path behind it,
+  every copy a darker fill from a shade ramp with the same dark outline, painted back to front, the front letter the
+  lightest with a second, inner line. Not real 3D, so it is cheap: letters x (echoes + 1) rectangles in one draw
+  call, one texture read a pixel. `A.march(runs, spec, t)` is a pure function of time (seeks, stills and MP4 frames
+  match playback); it takes the runs `gl/type.js` lays out (`T.layout` or `T.fromElements`), so `gl/type.js` comes
+  first. The march: every letter steps up and down in turn and the step ripples back along its trail; an arrival
+  brings each letter in along its own trail (from off screen, or out of the distance). `A.create(canvasOrGl)` draws
+  on its own transparent canvas or into your WebGL2 context, in linear light if asked. Nothing changes brightness
+  over time: every copy keeps its colour, only places move.
+- **The letter sheet with outlines:** each letter is drawn once into three channels of one sheet: fill, outline and
+  the distance to the letter shrunk by the inset (the inner line). One sheet serves every shade and every echo; the
+  inner line is left out of strokes too thin to hold it, rather than broken into dashes. Use a font without
+  overlapping contours (most variable fonts have them, and their outline then shows lines inside the letters).
+- **`gl/army-presets.js`:** the recipe as data. Formations `march`, `wave` (the trail swings like a ribbon),
+  `staircase`, `swoop` (out of the distance, the trail curling away and shrinking) and `fan` (a fanned deck); shades
+  `pink`, `blue` and `gold`. A spec names one of each and can override any field.
+- **Checks:** `engine/tools/army-check.js` (EOMD only, not in the kit; CI runs it): pure in time, back to front,
+  no colour changes, no copy jumps more than 0.6 em a frame, letters settle in place.
+- Sampler: `players/army-demo.html` (`tools/build_army_demo.py`), a pink army of letters over a blue army of
+  numbers in every formation, with the font inlined (Fraunces, SIL OFL, overlaps removed, Latin only).
+
 ## 0.5.0 (2026-12-07)
 
 GPU letter-by-letter type. Minor bump: a new file and an essay option. Essays built on 0.4.0 play unchanged (no
