@@ -3,7 +3,7 @@
   "license": "AGPL-3.0-only",
   "files": {
     "CHANGELOG.md": "4f7ab4d2f2a681fc97118c478286612df83814889083d2374c6ee8c2c6edac35",
-    "README.md": "8be7ccf20bacff60b13bc34ee6e86e3c37a2ff3e33da2634060a1a89fa8ab02f",
+    "README.md": "140b1e886303eb5ff9ae40015f32d971ecc95435b95c05717fe6c31c970eface",
     "audio/bed.js": "b698640a549df2e5939db03ecefa82e6a2f3e963ab64bb234c6358c35ae0c395",
     "audio/dsp.js": "0d12522bbf01dce3ac69b2cc76e8a677ab396d422afbe642a58d566873d2992e",
     "essay/beats.js": "70414f4cfbe753ba0bd8691c8e03c22beaf9282a475089ce0faac2ecab7d119c",

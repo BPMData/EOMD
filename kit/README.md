@@ -112,6 +112,49 @@ const ESSAY = {
 - EOMD's demo essay (`engine/essay-demo/`, built by `tools/build_essay_demo.py` into `players/essay-demo.html`) shows
   every part with placeholder words and made-up numbers, in English and a draft Spanish track.
 
+### Hosted stills in 3D (`gl/stills.js`)
+
+For Q-Day-style pieces with public-domain JPGs, **never base64-inline raster images into HTML** (it bloats single-file
+builds into tens of megabytes). Host optimized JPGs alongside the player (`../media/<piece>/`) or on a CORS-enabled
+static host like GitHub Pages (`https://<user>.github.io/...`, loaded with `crossOrigin = 'anonymous'`), and credit
+every image in the essay's `sources` chapter:
+
+```js
+const ESSAY = {
+  lang: 'en',
+  mediaBase: '../media/<piece>/',            // relative path on Pages, or full https://... URL (?mediaBase= overrides)
+  media: [
+    { id: 'plate1', src: '01.jpg', aspect: 16 / 9 },
+    { id: 'plate2', src: '02.jpg', aspect: 4 / 5 },
+  ],
+  scenes: [
+    {
+      id: 'gallery',
+      chapter: 'gallery',
+      scene: 'stills',                       // requires gl/stills.js loaded before gl/scenes.js
+      data: {
+        mode: 'gallery',                     // 'gallery' | 'corridor' | 'orbit'
+        items: ['plate1', 'plate2'],
+        note: 'Credit / archive note',
+      },
+      beats: [
+        { dur: 1.6, focus: 0 },              // camera flies smoothly to item 0
+        { dur: 2.0, focus: 1 },              // camera flies smoothly to item 1
+      ],
+    },
+  ],
+};
+```
+
+- `DHS.essay.start()` preloads `essay.media` before mounting and exposes `window.EOMD_ESSAY.ready`. Missing or offline
+  JPGs never fail playback—they render quiet matte placeholder cards instead.
+- Textures upload with `LINEAR_MIPMAP_LINEAR` mipmaps + anisotropic filtering and convert from sRGB to linear light
+  before entering `DHS.lens`.
+- `tools/essay-qa.js` and `tools/html_to_mp4.py` serve local players over an ephemeral `127.0.0.1` HTTP server instead
+  of `file://` so relative JPGs upload into WebGL2 cleanly during QA and MP4 capture.
+- Demo: `engine/stills-demo/`, built by `tools/build_stills_demo.py` into `players/stills-demo.html`; pure math/framing
+  check: `node engine/tools/stills-check.js`.
+
 ### GPU type on its own
 
 ```js
