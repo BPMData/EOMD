@@ -1,0 +1,78 @@
+{
+  "lang": "en",
+  "name": "English",
+  "title": "Hosted Stills Demo",
+  "subtitle": "3D flying-camera scenes over URL-loaded JPGs (no base64 inlining).",
+  "chapters": {
+    "opening": "Opening",
+    "gallery": "Gallery flight",
+    "corridor": "Corridor flight",
+    "sources": "Sources",
+    "close": "Close"
+  },
+  "text": {
+    "opening": {
+      "1": [{ "pos": "chapter", "kind": "chapter", "text": "Hosted Stills in 3D" }]
+    },
+    "gallery": {
+      "1": [{ "pos": "top-left", "kind": "headline", "text": "Plate 1: 16:9 frame" }],
+      "2": [
+        {
+          "pos": "top-left",
+          "kind": "body",
+          "text": "The camera flies to each plate in 3D space while mipmaps prevent shimmer."
+        }
+      ],
+      "3": [
+        {
+          "pos": "top-left",
+          "kind": "body",
+          "text": "Textures convert from sRGB to linear light before entering the lens pass."
+        }
+      ],
+      "4": [
+        {
+          "pos": "top-left",
+          "kind": "body",
+          "text": "Portrait and landscape aspect ratios preserve their natural frame."
+        }
+      ]
+    },
+    "corridor": {
+      "1": [{ "pos": "top-left", "kind": "headline", "text": "Corridor flight" }],
+      "2": [
+        {
+          "pos": "lower-third",
+          "kind": "body",
+          "text": "Under reduced motion, camera drift slows and transitions fall back to crossfade."
+        }
+      ],
+      "3": [
+        {
+          "pos": "lower-third",
+          "kind": "body",
+          "text": "If an image cannot load offline, the card renders a quiet matte frame."
+        }
+      ]
+    },
+    "sources": {
+      "1": [{ "kind": "headline", "text": "Image Credits" }]
+    },
+    "takeaway": {
+      "1": [
+        {
+          "pos": "center",
+          "kind": "takeaway",
+          "text": "Keep the HTML light; fetch archival stills cleanly over HTTPS."
+        }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "title": "Demo plate 01–04 (locally generated test JPGs)",
+      "url": "https://example.org/demo-stills",
+      "note": "Placeholder geometric plates for mipmap, aspect, and linear-light verification."
+    }
+  ]
+}

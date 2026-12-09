@@ -13,8 +13,55 @@
 //                                                ms per frame per scene, page errors
 // Exit code 1 if anything fails (a page error, a flash, contrast under AA).
 const { chromium } = require('playwright');
+const http = require('http');
 const path = require('path');
 const fs = require('fs');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.ttf': 'font/ttf',
+  '.woff2': 'font/woff2',
+};
+
+const findServeRoot = (filePath) => {
+  let dir = path.dirname(filePath);
+  while (true) {
+    if (fs.existsSync(path.join(dir, '.git'))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return path.dirname(filePath);
+    dir = parent;
+  }
+};
+
+const startServer = (root) =>
+  new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+      const target = path.resolve(root, '.' + urlPath);
+      if (target !== root && !target.startsWith(root + path.sep)) {
+        res.writeHead(403);
+        return res.end();
+      }
+      fs.readFile(target, (err, data) => {
+        if (err) {
+          res.writeHead(404);
+          return res.end();
+        }
+        const ext = path.extname(target).toLowerCase();
+        res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+        res.end(data);
+      });
+    });
+    server.listen(0, '127.0.0.1', () => resolve(server));
+  });
 
 (async () => {
   const [, , file, outDir, W = '1280', H = '720', extra = ''] = process.argv;
@@ -24,6 +71,12 @@ const fs = require('fs');
     process.exit(2);
   }
   fs.mkdirSync(outDir, { recursive: true });
+  const absFile = path.resolve(file);
+  const serveRoot = findServeRoot(absFile);
+  const server = await startServer(serveRoot);
+  const baseUrl =
+    `http://127.0.0.1:${server.address().port}/` +
+    path.relative(serveRoot, absFile).split(path.sep).map(encodeURIComponent).join('/');
   const b = await chromium.launch({
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
@@ -35,8 +88,9 @@ const fs = require('fs');
     });
     p.on('pageerror', (e) => errors.push(e.message));
     p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-    await p.goto('file://' + path.resolve(file) + query);
+    await p.goto(baseUrl + query);
     await p.waitForFunction('window.EOMD_ESSAY', null, { timeout: 30000 });
+    await p.evaluate(() => window.EOMD_ESSAY.ready || null);
     return p;
   };
   const p = await open(q('?manual'));
@@ -160,6 +214,7 @@ const fs = require('fs');
     report.sound.readySeconds = +((Date.now() - t0) / 1000).toFixed(1);
   }
   await b.close();
+  server.close();
 
   const bad = [];
   if (errors.length) bad.push(errors.length + ' page error(s)');

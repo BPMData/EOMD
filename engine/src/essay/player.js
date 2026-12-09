@@ -203,8 +203,18 @@
     const lensKnobs = DHS.lens ? DHS.lens.fromQuery(G.location ? G.location.search : '', source.lens || null) : null;
     const host =
       DHS.gl && DHS.gl.host && params.get('gl') !== '0'
-        ? DHS.gl.host(canvas, { essay, lens: lensKnobs, reduced })
+        ? DHS.gl.host(canvas, { essay, lens: lensKnobs, reduced, media: opts.media })
         : null;
+    const mediaBase = params.get('mediaBase') || opts.mediaBase || source.mediaBase || '';
+    const mediaReady =
+      opts.media || !(source.media && source.media.length && DHS.gl && DHS.gl.stills)
+        ? Promise.resolve(opts.media || null)
+        : DHS.gl.stills.load(source.media, { base: mediaBase }).then((loaded) => {
+            if (host && host.setMedia) host.setMedia(loaded);
+            st.dirty = true;
+            if (manual && typeof draw === 'function') draw();
+            return loaded;
+          });
     const transDur = (type) =>
       DHS.gl && DHS.gl.transitions && DHS.gl.transitions[type] ? DHS.gl.transitions[type].dur : 1;
 
@@ -681,6 +691,7 @@
       langs,
       host,
       sound,
+      ready: mediaReady,
       // scene: index or id; beat: index (-1 = the start of its transition); t: seconds after the beat starts,
       // or 'shown' (fully in) / 'end' (the last frame of its hold)
       seek(scene, beat = 0, t = 'shown') {
@@ -781,10 +792,19 @@
     return E;
   }
 
-  // Loads the language tracks (inline JSON, or data-src when served over http), then mounts.
+  // Loads the language tracks (inline JSON, or data-src when served over http) and any hosted media, then mounts.
   const start = async (essay, opts = {}) => {
-    const tracks = opts.tracks || (DHS.essayTrack ? await DHS.essayTrack.load(doc) : {});
-    return mount(essay, Object.assign({}, opts, { tracks }));
+    const params = new URLSearchParams(G.location ? G.location.search : '');
+    const mediaBase = params.get('mediaBase') || opts.mediaBase || (essay && essay.mediaBase) || '';
+    const [tracks, media] = await Promise.all([
+      opts.tracks ? Promise.resolve(opts.tracks) : DHS.essayTrack ? DHS.essayTrack.load(doc) : Promise.resolve({}),
+      opts.media
+        ? Promise.resolve(opts.media)
+        : essay && essay.media && essay.media.length && DHS.gl && DHS.gl.stills
+          ? DHS.gl.stills.load(essay.media, { base: mediaBase })
+          : Promise.resolve(null),
+    ]);
+    return mount(essay, Object.assign({}, opts, { tracks, media }));
   };
 
   DHS.essay = { mount, start, flashCount };

@@ -1,24 +1,25 @@
 {
-  "version": "0.7.0",
+  "version": "0.8.0",
   "license": "AGPL-3.0-only",
   "files": {
-    "CHANGELOG.md": "4ae81d7aa121435e27cbaafa96e1f5c336ef6fbae4beffb038f71d39bf7abfc0",
-    "README.md": "bdb54920128fd5346a17d9414df7ae4bcf29fc4ff7be812bb17244efd11b8039",
+    "CHANGELOG.md": "4f7ab4d2f2a681fc97118c478286612df83814889083d2374c6ee8c2c6edac35",
+    "README.md": "8be7ccf20bacff60b13bc34ee6e86e3c37a2ff3e33da2634060a1a89fa8ab02f",
     "audio/bed.js": "b698640a549df2e5939db03ecefa82e6a2f3e963ab64bb234c6358c35ae0c395",
     "audio/dsp.js": "0d12522bbf01dce3ac69b2cc76e8a677ab396d422afbe642a58d566873d2992e",
     "essay/beats.js": "70414f4cfbe753ba0bd8691c8e03c22beaf9282a475089ce0faac2ecab7d119c",
-    "essay/player.js": "b5ac582d140c76f76d3d6bd23a8095f37b3e8f9714cd8e4944b8464f0ec4364b",
+    "essay/player.js": "2d1b5803ca9b0e823a788d1e83c536ff65d418eb44305a948f6ba56638c1cbad",
     "essay/text.js": "71aaee68233a775c867df870f4f831494286bf98cc61cc41d29657f7079f7d9d",
     "essay/track.js": "94b8c959f64b372c8e6566051aeec8bdb70cfce708498376929623a830fdbb5a",
     "fx/lens.js": "0eda5b4e85ea57131acdb7f90adb794744f29c29291e7cf5a03e8fbe0a41b674",
     "gl/army-presets.js": "e570df516146a9f899fc83593316f22135d33e9419a963cda6173596cce614b4",
     "gl/army.js": "cd6b16020ee5f8c6cb5508f9c3da0271cd0f90da718e6be6e4abc5f4b1fe6f78",
     "gl/gl.js": "2a939e8ac5e4b9fec4e19f97dc6cf5694dd2b4c9c5c6701926ae241a969a84f6",
-    "gl/host.js": "9f44908e53d04407e35bc34ff085a3f24ebda82e09a95b60c5fc92c6321865b6",
-    "gl/scenes.js": "f9e50cabbd19c419db9049ca638a648e96b297ac6f1657bef0fb735cfb4f41a6",
+    "gl/host.js": "46fde88f816c612361c1bbb950ec006950ef89567f9632c8480fb69ebb534179",
+    "gl/scenes.js": "43e634b353d174b6eada6857033d12a87c911b6c1767dbd53d7fbbae7aa294eb",
+    "gl/stills.js": "a4f9ab7565807221b79131a3b57c0efa5fd028bd4b91d2dfaa53cc5c40003294",
     "gl/transitions.js": "66f9534be61589d62e150492234b9c9235ec75947deec7be5475bbc894047e92",
     "gl/type.js": "f0516230277c0709fb16bb52027078fe8c2ddc64ca906901443cd90f911ee4af",
-    "tools/essay-qa.js": "5976c883ebbd4cb129bd0175456decb83b95f23283bb5cf9c15acf20f4aa8acf",
+    "tools/essay-qa.js": "5cc2ba325775e4fb738d6727ba2675e8d19df3cf94996f7930ba849c399d08c5",
     "tools/render-bed.js": "2b75eef55fdd052cb33ec7ddbdfa72e48331f86d4e7c418fa73a030658e78699"
   }
 }

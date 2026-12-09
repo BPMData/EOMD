@@ -364,6 +364,25 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
     },
   };
 
+  // flying-camera gallery of hosted JPGs (requires gl/stills.js; falls back to backdrop + matte frames if offline)
+  S.stills = {
+    frag: STAG + 'vec3 scene(vec2 p){return backdrop(p,uD[0].xyz);}',
+    layout(data) {
+      const d = new Float32Array(64),
+        t = (data && data.tint) || [0.9, 0.87, 0.82];
+      d.set([t[0], t[1], t[2], 0], 0);
+      return { d, n: 0 };
+    },
+    draw(gl, ctx) {
+      if (!GL.stills) return;
+      if (!gl._stillsRenderer) gl._stillsRenderer = GL.stills.create(gl, { linear: true });
+      if (!gl._stillsRenderer.ok) return;
+      const arranged = GL.stills.arrange(ctx.spec, ctx.T, ctx.p, ctx.aspect, ctx.motion, ctx.media);
+      gl._stillsRenderer.draw(arranged, ctx.textures, { fb: ctx.out.f, W: ctx.W, H: ctx.Hh });
+    },
+    labels: (data, L, v, a) => note(data, a),
+  };
+
   // shown when a scene's shader won't build (or its name is unknown): a dark backdrop, labels still drawn
   S.plain = {
     frag: STAG + 'vec3 scene(vec2 p){return backdrop(p,vec3(1.));}',

@@ -2324,6 +2324,25 @@ vec3 scene(vec2 p){vec3 c=backdrop(p,vec3(1.,.95,.88));HZ=uD[0].w>.5;float base=
     },
   };
 
+  // flying-camera gallery of hosted JPGs (requires gl/stills.js; falls back to backdrop + matte frames if offline)
+  S.stills = {
+    frag: STAG + 'vec3 scene(vec2 p){return backdrop(p,uD[0].xyz);}',
+    layout(data) {
+      const d = new Float32Array(64),
+        t = (data && data.tint) || [0.9, 0.87, 0.82];
+      d.set([t[0], t[1], t[2], 0], 0);
+      return { d, n: 0 };
+    },
+    draw(gl, ctx) {
+      if (!GL.stills) return;
+      if (!gl._stillsRenderer) gl._stillsRenderer = GL.stills.create(gl, { linear: true });
+      if (!gl._stillsRenderer.ok) return;
+      const arranged = GL.stills.arrange(ctx.spec, ctx.T, ctx.p, ctx.aspect, ctx.motion, ctx.media);
+      gl._stillsRenderer.draw(arranged, ctx.textures, { fb: ctx.out.f, W: ctx.W, H: ctx.Hh });
+    },
+    labels: (data, L, v, a) => note(data, a),
+  };
+
   // shown when a scene's shader won't build (or its name is unknown): a dark backdrop, labels still drawn
   S.plain = {
     frag: STAG + 'vec3 scene(vec2 p){return backdrop(p,vec3(1.));}',
@@ -2473,12 +2492,25 @@ precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSe
       return layouts.get(k);
     };
 
+    let mediaItems = [],
+      texSet = null;
+    const setMedia = (loaded) => {
+      if (texSet && texSet.free) texSet.free();
+      texSet = null;
+      mediaItems = Array.isArray(loaded) ? loaded : (loaded && loaded.items) || [];
+      if (GL.stills && mediaItems.length) texSet = GL.stills.textures(gl, mediaItems);
+    };
+    if (opts.media) setMedia(opts.media);
+
     // draw scene i with beat progress p (array) at scene time T into target out
     const drawScene = (i, p, T, out) => {
       const spec = essay.scenes[i],
+        def = GL.scenes[spec.scene] || GL.scenes.plain,
         pr = sceneProg(spec.scene || 'plain'),
         L = layoutOf(i),
-        vars = GL.sceneVars(spec, p);
+        vars = GL.sceneVars(spec, p),
+        motion = reduced() ? 0.15 : 1,
+        seed = (DHS.beats ? DHS.beats.hash(spec.id || i) : i) % 1000;
       gl.bindFramebuffer(gl.FRAMEBUFFER, out.f);
       gl.viewport(0, 0, W, Hh);
       gl.useProgram(pr.p);
@@ -2487,14 +2519,30 @@ precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSe
       p.slice(0, 8).forEach((x, j) => (P8[j] = x));
       GL.set(gl, u, 'R', [W, Hh]);
       GL.set(gl, u, 'T', T);
-      GL.set(gl, u, 'uMotion', reduced() ? 0.15 : 1);
-      GL.set(gl, u, 'uSeed', (DHS.beats ? DHS.beats.hash(spec.id || i) : i) % 1000);
+      GL.set(gl, u, 'uMotion', motion);
+      GL.set(gl, u, 'uSeed', seed);
       GL.set(gl, u, 'uG', vars.g);
       GL.set(gl, u, 'uF', vars.f);
       GL.set(gl, u, 'uN', L.n || 0);
       if (u.uP != null) gl.uniform1fv(u.uP, P8);
       GL.set(gl, u, 'uD', L.d);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (def && typeof def.draw === 'function')
+        def.draw(gl, {
+          spec,
+          layout: L,
+          vars,
+          p,
+          T,
+          W,
+          Hh,
+          aspect: W / Hh,
+          motion,
+          seed,
+          media: mediaItems,
+          textures: texSet,
+          out,
+        });
     };
     const ones = (i) => essay.scenes[i].beats.map(() => 1);
     const zeros = (i) => essay.scenes[i].beats.map(() => 0);
@@ -2577,6 +2625,10 @@ precision highp float;in vec2 v;out vec4 o;uniform sampler2D S;uniform float uSe
           cnt[c]++;
         }
       return Array.from(sum, (s, i) => s / Math.max(1, cnt[i]));
+    };
+    H.setMedia = (loaded) => {
+      setMedia(loaded);
+      layouts.clear();
     };
     // a new language: same scenes and data, new words (labels and notes); layouts are rebuilt
     H.setEssay = (e) => {
@@ -4220,8 +4272,18 @@ void main(){
     const lensKnobs = DHS.lens ? DHS.lens.fromQuery(G.location ? G.location.search : '', source.lens || null) : null;
     const host =
       DHS.gl && DHS.gl.host && params.get('gl') !== '0'
-        ? DHS.gl.host(canvas, { essay, lens: lensKnobs, reduced })
+        ? DHS.gl.host(canvas, { essay, lens: lensKnobs, reduced, media: opts.media })
         : null;
+    const mediaBase = params.get('mediaBase') || opts.mediaBase || source.mediaBase || '';
+    const mediaReady =
+      opts.media || !(source.media && source.media.length && DHS.gl && DHS.gl.stills)
+        ? Promise.resolve(opts.media || null)
+        : DHS.gl.stills.load(source.media, { base: mediaBase }).then((loaded) => {
+            if (host && host.setMedia) host.setMedia(loaded);
+            st.dirty = true;
+            if (manual && typeof draw === 'function') draw();
+            return loaded;
+          });
     const transDur = (type) =>
       DHS.gl && DHS.gl.transitions && DHS.gl.transitions[type] ? DHS.gl.transitions[type].dur : 1;
 
@@ -4698,6 +4760,7 @@ void main(){
       langs,
       host,
       sound,
+      ready: mediaReady,
       // scene: index or id; beat: index (-1 = the start of its transition); t: seconds after the beat starts,
       // or 'shown' (fully in) / 'end' (the last frame of its hold)
       seek(scene, beat = 0, t = 'shown') {
@@ -4798,10 +4861,19 @@ void main(){
     return E;
   }
 
-  // Loads the language tracks (inline JSON, or data-src when served over http), then mounts.
+  // Loads the language tracks (inline JSON, or data-src when served over http) and any hosted media, then mounts.
   const start = async (essay, opts = {}) => {
-    const tracks = opts.tracks || (DHS.essayTrack ? await DHS.essayTrack.load(doc) : {});
-    return mount(essay, Object.assign({}, opts, { tracks }));
+    const params = new URLSearchParams(G.location ? G.location.search : '');
+    const mediaBase = params.get('mediaBase') || opts.mediaBase || (essay && essay.mediaBase) || '';
+    const [tracks, media] = await Promise.all([
+      opts.tracks ? Promise.resolve(opts.tracks) : DHS.essayTrack ? DHS.essayTrack.load(doc) : Promise.resolve({}),
+      opts.media
+        ? Promise.resolve(opts.media)
+        : essay && essay.media && essay.media.length && DHS.gl && DHS.gl.stills
+          ? DHS.gl.stills.load(essay.media, { base: mediaBase })
+          : Promise.resolve(null),
+    ]);
+    return mount(essay, Object.assign({}, opts, { tracks, media }));
   };
 
   DHS.essay = { mount, start, flashCount };
