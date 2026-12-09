@@ -1,0 +1,280 @@
+<!doctype html>
+<!-- Dev page for the letter army sampler (engine/src/gl/army.js): a pink army of letters and a blue army of
+     numbers march in, in each formation from engine/src/gl/army-presets.js, then hold and march on the spot. Open it
+     directly; tools/build_army_demo.py inlines the kit copies and the font into players/army-demo.html. Placeholder
+     words only. Link options: ?f=wave (formation), ?t=6 (freeze at 6 s, for stills), ?echoes=12. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Letter army sampler (dev)</title>
+    <style>
+      @font-face {
+        font-family: 'Army Serif';
+        src: url('../../fonts/Fraunces-SoftBlack-Latin.ttf') format('truetype');
+        font-weight: 800;
+        font-display: block;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #16138a;
+        color: #f3f0e8;
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        overflow: hidden;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .ui {
+        position: fixed;
+        left: max(16px, env(safe-area-inset-left));
+        right: max(16px, env(safe-area-inset-right));
+        bottom: max(14px, env(safe-area-inset-bottom));
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+        transition: opacity 0.5s;
+      }
+      .idle .ui {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .idle {
+        cursor: none;
+      }
+      button {
+        font: inherit;
+        font-size: 15px;
+        color: inherit;
+        background: rgba(8, 6, 40, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        border-radius: 6px;
+        padding: 8px 14px;
+        min-height: 38px;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'] {
+        background: rgba(255, 255, 255, 0.28);
+      }
+      .sep {
+        width: 10px;
+      }
+      .stats {
+        font-size: 13px;
+        opacity: 0.75;
+        font-variant-numeric: tabular-nums;
+        padding: 0 6px;
+      }
+      .nogl {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font-size: 20px;
+        padding: 24px;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas class="sky" aria-hidden="true"></canvas>
+    <canvas class="army" aria-hidden="true"></canvas>
+    <div class="ui">
+      <button data-f="march" aria-pressed="true">March</button>
+      <button data-f="wave" aria-pressed="false">Wave</button>
+      <button data-f="staircase" aria-pressed="false">Staircase</button>
+      <button data-f="swoop" aria-pressed="false">Swoop</button>
+      <button data-f="fan" aria-pressed="false">Fan</button>
+      <span class="sep"></span>
+      <button data-shade="pink" aria-pressed="true">Pink letters</button>
+      <button data-shade="gold" aria-pressed="false">Gold letters</button>
+      <span class="sep"></span>
+      <button data-echoes="0.5" aria-pressed="false">Fewer echoes</button>
+      <button data-echoes="1" aria-pressed="true">As designed</button>
+      <button data-echoes="1.5" aria-pressed="false">More echoes</button>
+      <button data-restart>Start again</button>
+      <span class="stats" aria-live="off"></span>
+    </div>
+    <script src="../src/gl/type.js"></script>
+    <script src="../src/gl/army-presets.js"></script>
+    <script src="../src/gl/army.js"></script>
+    <script>
+      (() => {
+        const T = DHS.gl.type,
+          A = DHS.gl.army;
+        const sky = document.querySelector('.sky'),
+          cv = document.querySelector('.army');
+        const R = A.create(cv);
+        if (!R.ok) {
+          const d = document.createElement('div');
+          d.className = 'nogl';
+          d.textContent = 'This sampler needs WebGL2, which this browser does not offer.';
+          document.body.appendChild(d);
+          return;
+        }
+        const q = new URLSearchParams(location.search);
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+        const FONT = 'Army Serif, Georgia, serif';
+        // placeholder words: a row of letters above a row of numbers
+        const ROWS = [
+          { text: 'words', shade: 'pink' },
+          { text: '12345', shade: 'blue' },
+        ];
+        let formation = A.FORMATIONS[q.get('f')] ? q.get('f') : 'march',
+          lettersShade = 'pink',
+          echoMul = 1,
+          t0 = performance.now(),
+          rows = [],
+          W = 1,
+          H = 1;
+        const freeze = q.has('t') ? +q.get('t') : null;
+        // one cycle: the armies march in, hold marching on the spot, then fade out together (one slow fade, never a
+        // flash) and come in again
+        const HOLD = 7,
+          FADE = 0.9;
+        const arrival = () => {
+          const e = A.FORMATIONS[formation].enter;
+          return e.dur + e.stagger * 4;
+        };
+        const cycle = () => arrival() + HOLD + FADE + 0.4;
+
+        // the sky: a deep blue wash and still stars, drawn once per resize (nothing twinkles)
+        const paintSky = () => {
+          const dpr = Math.min(2, devicePixelRatio || 1);
+          sky.width = Math.round(W * dpr);
+          sky.height = Math.round(H * dpr);
+          const c = sky.getContext('2d');
+          c.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const g = c.createRadialGradient(W * 0.6, H * 0.45, 0, W * 0.6, H * 0.45, Math.hypot(W, H) * 0.7);
+          g.addColorStop(0, '#2723b0');
+          g.addColorStop(1, '#100c6a');
+          c.fillStyle = g;
+          c.fillRect(0, 0, W, H);
+          for (let i = 0; i < 260; i++) {
+            const a = Math.sin(i * 12.9898) * 43758.5453,
+              b = Math.sin(i * 78.233) * 12345.6789,
+              x = (a - Math.floor(a)) * W,
+              y = (b - Math.floor(b)) * H,
+              r = 0.5 + ((a * 7) % 1 < 0.15 ? 0.9 : 0.3);
+            c.fillStyle = 'rgba(220,225,255,' + (0.25 + (((b * 3) % 1) + 1) * 0.2).toFixed(2) + ')';
+            c.beginPath();
+            c.arc(x, y, Math.abs(r), 0, Math.PI * 2);
+            c.fill();
+          }
+        };
+        const layout = () => {
+          W = innerWidth;
+          H = innerHeight;
+          R.resize(W, H, Math.min(2, devicePixelRatio || 1));
+          paintSky();
+          const ui = document.querySelector('.ui').offsetHeight + 30;
+          const size = Math.max(40, Math.min((H - ui) * 0.36, W * 0.15));
+          rows = ROWS.map((row, i) => {
+            const L = T.layout(row.text, { family: FONT, weight: 800, size, lineHeight: 1, letterSpacing: 0.06 });
+            const w = L.lines[0].r - L.lines[0].l;
+            // right of centre, so the trails have room behind them on the left
+            const x = Math.min(W - w - W * 0.05, W * 0.62 - w / 2),
+              y = (H - ui) * (i ? 0.53 : 0.1);
+            return T.layout(row.text, { family: FONT, weight: 800, size, lineHeight: 1, letterSpacing: 0.06, x, y });
+          });
+        };
+        let frames = 0,
+          busy = 0,
+          shown = performance.now();
+        const stats = document.querySelector('.stats');
+        const frame = (now) => {
+          const C = cycle();
+          let t = freeze != null ? freeze : ((now - t0) / 1000) % C;
+          // reduced motion: the armies stand in place, no march
+          const still = reduced.matches;
+          if (still) t = arrival() + 1;
+          const fade = still || freeze != null ? 1 : 1 - Math.min(1, Math.max(0, (t - (C - FADE - 0.2)) / FADE));
+          const a = performance.now();
+          let troops = [];
+          rows.forEach((L, i) => {
+            const f = A.FORMATIONS[formation];
+            const echoes = Math.max(2, Math.round(+(q.get('echoes') || f.echoes) * echoMul));
+            troops = troops.concat(
+              A.march(L.runs, { formation, shade: i ? ROWS[i].shade : lettersShade, echoes, still }, t)
+            );
+          });
+          // both armies together, back to front
+          troops.sort(A.backToFront);
+          R.draw(troops, { alpha: fade });
+          busy += performance.now() - a;
+          frames++;
+          if (now - shown > 1000) {
+            stats.textContent =
+              Math.round((frames * 1000) / (now - shown)) +
+              ' frames a second, ' +
+              (busy / frames).toFixed(1) +
+              ' ms of work each, ' +
+              troops.length +
+              ' copies';
+            frames = busy = 0;
+            shown = now;
+          }
+          requestAnimationFrame(frame);
+        };
+        const group = (attr, fn) =>
+          document.querySelectorAll('[' + attr + ']').forEach((b) =>
+            b.addEventListener('click', () => {
+              fn(b.getAttribute(attr));
+              document
+                .querySelectorAll('[' + attr + ']')
+                .forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+              t0 = performance.now();
+            })
+          );
+        group('data-f', (v) => (formation = v));
+        group('data-shade', (v) => (lettersShade = v));
+        group('data-echoes', (v) => (echoMul = +v));
+        document
+          .querySelectorAll('[data-f]')
+          .forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.f === formation)));
+        document.querySelector('[data-restart]').addEventListener('click', () => (t0 = performance.now()));
+        // controls hide after 3 s without a real pointer move
+        let idle = 0,
+          mx = null,
+          my = null;
+        const wake = () => {
+          document.body.classList.remove('idle');
+          clearTimeout(idle);
+          idle = setTimeout(() => document.body.classList.add('idle'), 3000);
+        };
+        addEventListener('pointermove', (e) => {
+          if (mx != null && Math.abs(e.clientX - mx) + Math.abs(e.clientY - my) > 2) wake();
+          mx = e.clientX;
+          my = e.clientY;
+        });
+        addEventListener('pointerdown', wake);
+        addEventListener('resize', layout);
+        R.sheet.onchange = layout;
+        const go = () => {
+          layout();
+          wake();
+          if (freeze != null) document.body.classList.add('idle');
+          requestAnimationFrame(frame);
+        };
+        window.EOMD_ARMY_DEMO = {
+          at(t) {
+            t0 = performance.now() - t * 1000;
+          },
+        };
+        // the font first, so the letter sheet is drawn once with the right letters
+        (document.fonts ? document.fonts.load('800 100px "Army Serif"').catch(() => {}) : Promise.resolve()).then(go);
+      })();
+    </script>
+  </body>
+</html>

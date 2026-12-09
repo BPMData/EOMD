@@ -77,6 +77,11 @@ jobs:
           python-version: '3.12'
       - name: tools/build_kit.py CHECK
         run: python -c "import sys; sys.path.insert(0, 'tools'); import build_kit; sys.exit(1 if build_kit.check() else 0)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Letter army check (node engine/tools/army-check.js)
+        run: node engine/tools/army-check.js
 
   stage-reads:
     name: stage-read audit (warnings only)

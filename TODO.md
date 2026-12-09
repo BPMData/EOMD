@@ -30,6 +30,11 @@ layout for phones held sideways).
 **Kit v0.5.0 (Dec 7, 2026): GPU letter-by-letter type** (§3): `engine/src/gl/type.js`, essays opt in with
 `essay.type`; sampler `players/type-demo.html`. Not yet seen on a real GPU, phone or TV (tested in SwiftShader).
 
+**Kit v0.6.0 (Dec 9, 2026): the letter army** (Bryan's idea, from the 1970 Phantom Tollbooth cartoon): crowd scenes
+of outlined letters trailing columns of copies, `engine/src/gl/army.js` with the recipe as data in
+`engine/src/gl/army-presets.js`; sampler `players/army-demo.html`. Not yet wired into essays (no `essay.army` yet);
+not yet seen on a real GPU, Chromebook or TV (tested in SwiftShader).
+
 **Next, in order** (not started):
 1. **Sound hits and effects** (§4); beds that know the cut. One drone bed is done (v0.3.0).
 2. **MP4 export of an essay** (§6): `tools/html_to_mp4.py` stepping the fixed clock via `EOMD_ESSAY.at(t)`, with the
