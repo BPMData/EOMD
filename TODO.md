@@ -32,7 +32,7 @@ layout for phones held sideways).
 
 **Kit v0.6.0 (Dec 9, 2026): the letter army** (Bryan's idea, from the 1970 Phantom Tollbooth cartoon): crowd scenes
 of outlined letters trailing columns of copies, `engine/src/gl/army.js` with the recipe as data in
-`engine/src/gl/army-presets.js`; sampler `players/army-demo.html`. Not yet wired into essays (no `essay.army` yet);
+`engine/src/gl/army-presets.js`; sampler `players/army-demo.html`. Kit v0.7.0: last letter arrives first by default (a charge), `order: 'first'` reverses it. Not yet wired into essays (no `essay.army` yet);
 not yet seen on a real GPU, Chromebook or TV (tested in SwiftShader).
 
 **Next, in order** (not started):

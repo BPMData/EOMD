@@ -15,6 +15,8 @@
                    speed: 1 (0.5 = all motion twice as slow), still: false (true: no stepping, the trail still
                    ripples unless wave is off; for reduced motion pass a fixed t instead),
                    enter: true (false: already in place at t = 0),
+                   order: 'last' (the last letter of each line arrives first, the front of a charge) | 'first'
+                   (the first letter first); overrides the formation's enter.order,
                    ...any formation field to override it (echoes, gap, heading, bend, wave, steps, recede, skew,
                    bob, lean, jitter, enter), colors: { ...any shade field to override it } }
           troops come back to front (draw them in that order; A.backToFront sorts two armies' troops together);
@@ -94,7 +96,8 @@
       fName ? A.FORMATIONS[fName] || A.FORMATIONS.march : spec.formation || A.FORMATIONS.march
     );
     FKEYS.forEach((k) => {
-      if (spec[k] !== undefined) f[k] = spec[k];
+      // enter: true / false only turns the arrival on or off (see A.march); an object replaces it
+      if (spec[k] !== undefined && !(k === 'enter' && typeof spec[k] === 'boolean')) f[k] = spec[k];
     });
     const sName = typeof spec.shade === 'string' ? spec.shade : null;
     const s0 = Object.assign(
@@ -140,11 +143,22 @@
       ease = E ? EASE[E.ease] || EASE.out3 : null;
     const fills = [shade.lead];
     for (let k = 1; k <= N; k++) fills.push(rampAt(shade, k, N));
+    // the order letters arrive in, counted within each line: 'last' (default) brings the last letter in first,
+    // like the front of a charge; 'first' starts with the first letter
+    const first = (spec.order || (E && E.order) || 'last') === 'first',
+      lineOf = (r) => (r.line !== undefined ? r.line : 0),
+      wait = runs.map((r, j) => {
+        let n = 0;
+        runs.forEach((o, i) => {
+          if (lineOf(o) === lineOf(r) && (first ? i < j : i > j)) n++;
+        });
+        return n;
+      });
     const out = [];
     runs.forEach((run, j) => {
       const em = run.size || 48;
       // how far back along its own trail the letter still is (em): from E.from down to 0 as it arrives
-      const u = E ? E.from * (1 - ease((tt - j * (E.stagger || 0)) / Math.max(0.01, E.dur))) : 0;
+      const u = E ? E.from * (1 - ease((tt - wait[j] * (E.stagger || 0)) / Math.max(0.01, E.dur))) : 0;
       // the trail: walk it in small steps from the letter's place, turning as the heading bends and ripples;
       // perspective (recede) shortens the steps as well as shrinking the echoes, so the far end converges
       const sMax = Math.max(0, u) + N * gap + h;

@@ -1,9 +1,9 @@
 {
-  "version": "0.6.0",
+  "version": "0.7.0",
   "license": "AGPL-3.0-only",
   "files": {
-    "CHANGELOG.md": "cbb49de9bc8ae51365be192f8c0fdf0cda23bac64b8c4a6c59cca608672ca905",
-    "README.md": "d7f426e713b2be507f96edd5f996fe509c43121dfe421bbdac7e165ff0c085fd",
+    "CHANGELOG.md": "4ae81d7aa121435e27cbaafa96e1f5c336ef6fbae4beffb038f71d39bf7abfc0",
+    "README.md": "bdb54920128fd5346a17d9414df7ae4bcf29fc4ff7be812bb17244efd11b8039",
     "audio/bed.js": "b698640a549df2e5939db03ecefa82e6a2f3e963ab64bb234c6358c35ae0c395",
     "audio/dsp.js": "0d12522bbf01dce3ac69b2cc76e8a677ab396d422afbe642a58d566873d2992e",
     "essay/beats.js": "70414f4cfbe753ba0bd8691c8e03c22beaf9282a475089ce0faac2ecab7d119c",
@@ -11,8 +11,8 @@
     "essay/text.js": "71aaee68233a775c867df870f4f831494286bf98cc61cc41d29657f7079f7d9d",
     "essay/track.js": "94b8c959f64b372c8e6566051aeec8bdb70cfce708498376929623a830fdbb5a",
     "fx/lens.js": "0eda5b4e85ea57131acdb7f90adb794744f29c29291e7cf5a03e8fbe0a41b674",
-    "gl/army-presets.js": "9348d58ca8e9e855b742b2a807a0925f1a6f18cc1e4a1eb060d7a523cf5eaef7",
-    "gl/army.js": "a524b87c8328891f6134c356dcc7f774b99e76cdf4956e6629afb980a83d3226",
+    "gl/army-presets.js": "e570df516146a9f899fc83593316f22135d33e9419a963cda6173596cce614b4",
+    "gl/army.js": "cd6b16020ee5f8c6cb5508f9c3da0271cd0f90da718e6be6e4abc5f4b1fe6f78",
     "gl/gl.js": "2a939e8ac5e4b9fec4e19f97dc6cf5694dd2b4c9c5c6701926ae241a969a84f6",
     "gl/host.js": "9f44908e53d04407e35bc34ff085a3f24ebda82e09a95b60c5fc92c6321865b6",
     "gl/scenes.js": "f9e50cabbd19c419db9049ca638a648e96b297ac6f1657bef0fb735cfb4f41a6",
